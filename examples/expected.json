@@ -1,0 +1,5 @@
+{
+  "labels":{"1":"denied","2":"allowed","3":"denied","4":"allowed","5":"denied","6":"denied","7":"denied","8":"allowed","9":"denied"},
+  "review":[10],
+  "sources":["192.0.2.11", "192.0.2.21"]
+}

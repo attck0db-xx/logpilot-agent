@@ -1,0 +1,6 @@
+{
+  "F-01": {"note": "src / dst 表示源与目的 IP，dpt 表示目的端口。主机名为上报设备。"},
+  "F-02": {"versions":["v1","v2"],"action":"allow","type":"allowed","note":"放行"},
+  "F-03": {"versions":["v1"],"action":"deny","type":"denied","note":"拒绝"},
+  "F-04": {"versions":["v2"],"action":"block","type":"denied","note":"拒绝"}
+}

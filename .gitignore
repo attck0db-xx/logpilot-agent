@@ -221,3 +221,12 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# LogPilot local drafts and private data
+*.py[cod]
+.venv/
+.ipynb_checkpoints/
+.env.*
+draft.json
+private/
+.DS_Store

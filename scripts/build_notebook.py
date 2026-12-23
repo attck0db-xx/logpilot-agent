@@ -1,0 +1,91 @@
+"""Build a self-contained notebook from the CLI core and the four fixtures."""
+from pathlib import Path
+import json
+
+root = Path(__file__).resolve().parents[1]
+out = root/"notebooks"/"LogPilot_Quickstart.ipynb"
+cells=[]
+def put(kind, content):
+    cell={"cell_type":kind, "id":f"step-{len(cells)+1:02}", "metadata":{},
+          "source":content.strip().splitlines(keepends=True)}
+    if kind=="code":
+        cell.update(execution_count=None, outputs=[])
+    cells.append(cell)
+def md(s): put("markdown",s)
+def code(s): put("code",s)
+
+md("""
+# LogPilot Agent  /  01　解析与告警回放
+**0.1.0 · 个人项目 · CPU · 无 API · 10 条虚构防火墙日志**
+
+为什么每条日志都能正常解析，告警却少了一半？在 Colab 中运行全部单元格，先读第 2 节的结果，再检查第 6 条记录。核心代码和样本已随笔记本打包，不需要访问 GitHub 或安装依赖。
+
+演示范围为一个固定头部和键值正文的 Syslog 子集。当前使用预置候选映射。第 4 节可用 Codex 生成新配置，程序不会自动调用外部模型。
+""")
+md("## 1　载入核心函数与演示数据\n\n以下代码与仓库中的解析及验收逻辑同步。两版固件的拒绝动作分别写作 deny、block，inspect 缺少手册依据。")
+source=(root/"logpilot.py").read_text(encoding="utf-8")
+assert "# 命令行入口" in source
+code(source.split("# 命令行入口")[0])
+read=lambda name:(root/"examples"/name).read_text(encoding="utf-8").strip()
+code("lines = "+repr(read("firewall.syslog"))+".splitlines()\n"
+     +"manual = json.loads("+repr(read("manual.json"))+")\n"
+     +"gold = json.loads("+repr(read("expected.json"))+")\n"
+     +"proposal = "+repr(read("candidate.json"))+"\n"
+     +"""events, errors = parse_batch(lines)
+print('第 1 条', lines[0])
+print('第 6 条', lines[5])
+print('第 10 条', lines[9])
+print('基线字典尚未解释的动作', sorted({key(r) for r in events.values()} - set(BASE)))""")
+md("""
+## 2　同一批样本回放三次
+
+**下游规则**　按事件时间排序，连续 60 秒内同一个源 IP 出现至少 3 次策略拒绝时计入告警源，按源去重。样本中有 2 个预期告警源，9 个已知动作和 1 个待核动作。
+
+**读表方法**　看第二行与第三行。它们填了同样多的字段，但只有一行保留了全部预期告警。误映射反例直接用于离线回放，正常的候选校验会拒绝此映射。
+""")
+code("""
+reports = compare(lines, gold, manual, proposal)
+show_report(reports)
+assert [r['source_hits'] for r in reports.values()] == [1, 1, 2]
+assert reports['候选配置']['review'] == [10]
+assert reports['候选配置']['decision'] == '可送审'
+print('结果符合本组预期。漏掉的源 IP',reports['误映射反例']['missing_sources'])
+""")
+md("## 3　现场改一条记录\n\n把 line_no 改成 10，看看为什么有些字段需要保留原值并转人工。")
+code("""
+line_no = 6 #@param {type:"integer"}
+assert 1 <= line_no <= len(lines), '请输入 1 至 10 的行号'
+config = candidate(proposal,events,manual)
+print('原始日志',lines[line_no-1])
+for label,m in [('旧配置',BASE),('候选配置',config)]:
+    print(label,json.dumps(normalize(events[line_no],m),ensure_ascii=False,indent=2))
+""")
+md("""
+## 4　可选步骤 · 让 Codex 提交自己的映射建议
+
+将下一格输出复制到新对话，保留第一次回答。只传虚构手册和未知枚举，无需完整日志。将最后一个单元格的开关设为 True 再运行，在输入框粘贴单行 JSON。程序对照手册核验后才回放。即便通过，也只给出人工送审建议。
+""")
+code("print(make_brief(events, manual))")
+code("""
+enter_json = False #@param {type:"boolean"}
+if enter_json:
+    try:
+        mapping = candidate(input('粘贴单行 JSON 数组：'),events,manual)
+        show_report({'Codex 候选':replay(events, errors, mapping, gold)})
+    except ValueError as err:
+        print('退回人工核查',str(err))
+else:
+    print('未输入模型结果，前面的对照使用预置样本。')
+""")
+md("""
+## 5　讲给面试官听
+
+结构解析检查值能否提取，语义校验检查字段代表的业务动作，告警回放检查下游规则是否仍然能找到指定事件。手册没有定义的 inspect 不能靠猜测补全。
+
+这组样本只验证代码行为。没有接入生产 SIEM、调用付费 API、验证真实厂商日志或测量工时。仓库改动后可在项目根目录运行 `python3 scripts/build_notebook.py` 重新生成此笔记本。
+""")
+book={"cells":cells,"nbformat":4,"nbformat_minor":5,
+      "metadata":{"colab":{"name":out.name,"provenance":[]},
+                  "kernelspec":{"name":"python3","display_name":"Python 3","language":"python"}}}
+out.parent.mkdir(exist_ok=True)
+out.write_text(json.dumps(book,ensure_ascii=False,indent=1)+"\n",encoding="utf-8")
