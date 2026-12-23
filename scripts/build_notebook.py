@@ -1,4 +1,4 @@
-"""Build a self-contained notebook from the CLI core and the four fixtures."""
+"""Build a self-contained notebook from the CLI core, parsers and fixtures."""
 from pathlib import Path
 import json
 
@@ -16,11 +16,11 @@ def code(s): put("code",s)
 
 md("""
 # LogPilot Agent  /  01　解析与告警回放
-**0.1.0 · 个人项目 · CPU · 无 API · 10 条虚构防火墙日志**
+**0.2.0 · 个人项目 · CPU · 无 API · 防火墙回放与多格式合成日志**
 
 为什么每条日志都能正常解析，告警却少了一半？在 Colab 中运行全部单元格，先读第 2 节的结果，再检查第 6 条记录。核心代码和样本已随笔记本打包，不需要访问 GitHub 或安装依赖。
 
-演示范围为一个固定头部和键值正文的 Syslog 子集。当前使用预置候选映射。第 4 节可用 Codex 生成新配置，程序不会自动调用外部模型。
+前四节演示固定 Syslog 子集，第 5 节演示多格式提取。当前使用预置候选映射。第 4 节可用 Codex 生成新配置，程序不会自动调用外部模型。
 """)
 md("## 1　载入核心函数与演示数据\n\n以下代码与仓库中的解析及验收逻辑同步。两版固件的拒绝动作分别写作 deny、block，inspect 缺少手册依据。")
 source=(root/"logpilot.py").read_text(encoding="utf-8")
@@ -63,7 +63,7 @@ for label,m in [('旧配置',BASE),('候选配置',config)]:
 md("""
 ## 4　可选步骤 · 让 Codex 提交自己的映射建议
 
-将下一格输出复制到新对话，保留第一次回答。只传虚构手册和未知枚举，无需完整日志。将最后一个单元格的开关设为 True 再运行，在输入框粘贴单行 JSON。程序对照手册核验后才回放。即便通过，也只给出人工送审建议。
+将下一格输出复制到新对话，保留第一次回答。只传虚构手册和未知枚举，无需完整日志。将下一单元格的开关设为 True 再运行，在输入框粘贴单行 JSON。程序对照手册核验后才回放。即便通过，也只给出人工送审建议。
 """)
 code("print(make_brief(events, manual))")
 code("""
@@ -78,7 +78,27 @@ else:
     print('未输入模型结果，前面的对照使用预置样本。')
 """)
 md("""
-## 5　讲给面试官听
+## 5　识别多格式日志
+
+先看 raw 和 format，再比较 header、body 与 fields。CSV 的列名由调用方提供。最后一组在异常样本后追加一条正常记录，检查错误是否影响后续行。这里仅提取字段，不参与上面的告警判断。
+""")
+code((root/"log_formats.py").read_text(encoding="utf-8"))
+code("mixed = "+repr(read("mixed.txt"))+".splitlines()\n"
+     +"invalid = "+repr(read("invalid.txt"))+".splitlines()\n"
+     +"""
+columns = ["device", "user", "group"]
+records = parse_records(mixed, columns)
+assert all(row["status"] == "ok" for row in records)
+assert records[2]["fields"]["group"] == "杭州,研发"
+print(json.dumps(records, ensure_ascii=False, indent=2))
+recovery = parse_records(invalid + mixed[:1], columns)
+assert [r["line_no"] for r in recovery if r["error"]] == [1, 2, 3, 4, 5]
+assert recovery[-1]["status"] == "ok"
+for row in recovery:
+    print(row["line_no"], row["raw"], row["error"] or row["status"])
+""")
+md("""
+## 6　讲给面试官听
 
 结构解析检查值能否提取，语义校验检查字段代表的业务动作，告警回放检查下游规则是否仍然能找到指定事件。手册没有定义的 inspect 不能靠猜测补全。
 

@@ -1,0 +1,113 @@
+[
+  {
+    "line_no": 1,
+    "raw": "{\"device\":\"EDR\",\"Process.Name\":\"示例.exe\",\"risk\":3,\"tags\":[\"演示\"]}",
+    "format": "json",
+    "status": "ok",
+    "header": {},
+    "body": "{\"device\":\"EDR\",\"Process.Name\":\"示例.exe\",\"risk\":3,\"tags\":[\"演示\"]}",
+    "body_format": "json",
+    "fields": {
+      "device": "EDR",
+      "Process.Name": "示例.exe",
+      "risk": 3,
+      "tags": [
+        "演示"
+      ]
+    },
+    "error": null
+  },
+  {
+    "line_no": 2,
+    "raw": "device=firewall src=192.0.2.9 action=deny note=\"规则 A=1\"",
+    "format": "kv",
+    "status": "ok",
+    "header": {},
+    "body": "device=firewall src=192.0.2.9 action=deny note=\"规则 A=1\"",
+    "body_format": "kv",
+    "fields": {
+      "device": "firewall",
+      "src": "192.0.2.9",
+      "action": "deny",
+      "note": "规则 A=1"
+    },
+    "error": null
+  },
+  {
+    "line_no": 3,
+    "raw": "VPN,alice,\"杭州,研发\"",
+    "format": "csv",
+    "status": "ok",
+    "header": {},
+    "body": "VPN,alice,\"杭州,研发\"",
+    "body_format": "csv",
+    "fields": {
+      "device": "VPN",
+      "user": "alice",
+      "group": "杭州,研发"
+    },
+    "error": null
+  },
+  {
+    "line_no": 4,
+    "raw": "<34>Oct  7 09:12:00 lab-linux sshd[42]: session opened",
+    "format": "rfc3164",
+    "status": "ok",
+    "header": {
+      "pri": "34",
+      "timestamp": "Oct  7 09:12:00",
+      "hostname": "lab-linux",
+      "app_name": "sshd",
+      "procid": "42"
+    },
+    "body": "session opened",
+    "body_format": "text",
+    "fields": {
+      "message": "session opened"
+    },
+    "error": null
+  },
+  {
+    "line_no": 5,
+    "raw": "<134>1 2026-05-01T12:30:00Z lab-waf waf - HTTP [lab@123 id=\"A B\"] {\"path\":\"/示例\",\"status\":403}",
+    "format": "rfc5424",
+    "status": "ok",
+    "header": {
+      "pri": "134",
+      "version": "1",
+      "timestamp": "2026-05-01T12:30:00Z",
+      "hostname": "lab-waf",
+      "app_name": "waf",
+      "procid": "-",
+      "msgid": "HTTP",
+      "structured_data": "[lab@123 id=\"A B\"]"
+    },
+    "body": "{\"path\":\"/示例\",\"status\":403}",
+    "body_format": "json",
+    "fields": {
+      "path": "/示例",
+      "status": 403
+    },
+    "error": null
+  },
+  {
+    "line_no": 6,
+    "raw": "<13>May 10 12:00:01 lab-linux audit: user=bob action=login",
+    "format": "rfc3164",
+    "status": "ok",
+    "header": {
+      "pri": "13",
+      "timestamp": "May 10 12:00:01",
+      "hostname": "lab-linux",
+      "app_name": "audit",
+      "procid": null
+    },
+    "body": "user=bob action=login",
+    "body_format": "kv",
+    "fields": {
+      "user": "bob",
+      "action": "login"
+    },
+    "error": null
+  }
+]
