@@ -1,0 +1,16 @@
+<134>1 2026-12-24T18:00:00+08:00 q-fw filter - FLOW - vendor=FlowLab ver=v3 src_ip=192.0.2.31 dst_ip=198.51.100.31 dst_port=443 action=block
+vendor=EdgeLab ver=v1 timestamp=2026-12-24T10:00:20Z sip=192.0.2.31 dip=198.51.100.32 dport=22 result=reject
+{"vendor":"NetLab","ver":"v1","time":"2026-12-24T10:00:40Z","srcip":"192.0.2.31","dstip":"198.51.100.33","dstport":443,"decision":"DROP"}
+vendor=FlowLab ver=v2 ts=2026-12-24T10:01:00Z src=192.0.2.41 dst=198.51.100.32 dpt=80 action=block
+vendor=EdgeLab ver=v1 timestamp=2026-12-24T10:01:30Z sip=192.0.2.41 dip=198.51.100.31 dport=443 result=reject
+vendor=NetLab ver=v1 time=2026-12-24T10:02:00Z source_ip=192.0.2.41 dstip=198.51.100.33 dstport=8443 decision=PASS
+vendor=FlowLab ver=v1 ts=2026-12-24T10:03:00Z src=192.0.2.51 dst=198.51.100.31 dpt=443 action=deny
+<134>1 2026-12-24T10:03:25Z fw2 filter - FLOW - vendor=FlowLab ver=v2 src=192.0.2.51 dst=198.51.100.32 dpt=443 action=block
+{"vendor":"EdgeLab","ver":"v1","timestamp":"2026-12-24T10:03:55Z","sip":"192.0.2.51","dip":"198.51.100.33","dport":22,"result":"reject"}
+vendor=FlowLab ver=v3 ts=2026-12-24T10:05:00Z src_ip=2001:db8::7 src=2001:0db8:0:0:0:0:0:7 dst_ip=2001:db8::8 dpt=00443 dst_port=443 action=allow
+vendor=FlowLab ver=v3 ts=2026-12-24T10:06:00Z src=192.0.2.61 src_ip=192.0.2.62 dst_ip=198.51.100.31 dst_port=22 action=block
+vendor=FlowLab ver=v3 ts=2026-12-24T10:06:10Z src=192.0.2.61 dst=198.51.100.32 dpt=80 dst_port=443 action=block
+vendor=FlowLab ver=v2 ts=2026-12-24T10:06:20Z src=192.0.2.61 dst=198.51.100.33 dpt=22 action=inspect
+vendor=EdgeLab ver=v1 timestamp=2026-12-24T10:06:30Z sip=192.0.2.61 dip=198.51.100.31 result=permit
+vendor=FlowLab ver=v1 ts=2026-12-24T10:06:40Z src=192.0.2.61 dst=198.51.100.31 dpt=65536 action=deny
+{"vendor":"NetLab","ver":"v1","decision":"DROP",}

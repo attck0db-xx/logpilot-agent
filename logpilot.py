@@ -1,4 +1,4 @@
-"""LogPilot 0.3.0 · 多格式日志解析与离线告警回放。"""
+"""LogPilot 0.4.0 · 多格式日志解析与离线告警回放。"""
 from __future__ import annotations
 
 import argparse
@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from ipaddress import ip_address
 from pathlib import Path
 
-VERSION = "0.3.0"
+VERSION = "0.4.0"
 BASE = {("v1", "deny"): "denied", ("v1", "allow"): "allowed",
         ("v2", "allow"): "allowed"}
 
@@ -199,9 +199,22 @@ def main():
         cmd.add_argument("--csv-header", help="逗号分隔的 CSV 列名")
     network.add_argument("--vendor", help="指定整批来源，若与日志中的 vendor 不同则转人工")
     network.add_argument("--summary", action="store_true", help="只输出行号统计和告警源")
+    evaluate = commands.add_parser("evaluate", help="用独立标注集评估字段、冲突和告警")
+    evaluate.add_argument("--candidate", type=Path, help="临时替换指定厂商版本的整项映射，不写入配置")
     args = parser.parse_args()
     root = Path(__file__).resolve().parent / "examples"
     try:
+        if args.command == "evaluate":
+            from ecs_mapping import load_profiles
+            from quality import evaluate_quality
+
+            profiles = load_profiles((root / "vendor_profiles.json").read_text(encoding="utf-8"))
+            report = evaluate_quality(
+                (root / "quality.txt").read_text(encoding="utf-8").splitlines(),
+                profiles, (root / "quality_gold.json").read_text(encoding="utf-8"),
+                args.candidate.read_text(encoding="utf-8") if args.candidate else None)
+            print(json.dumps(report, ensure_ascii=False, indent=2))
+            return int(not report["passed"])
         if args.command in ("parse-auto", "normalize"):
             from log_formats import parse_records
 

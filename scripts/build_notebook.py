@@ -15,10 +15,10 @@ def md(s): put("markdown",s)
 def code(s): put("code",s)
 
 md("""
-# LogPilot Agent  /  多厂商归一化与告警回放
-**0.3.0 · 个人项目 · CPU · 无 API · 防火墙回放与多格式合成日志**
+# LogPilot Agent  /  日志质量评估与告警回放
+**0.4.0 · 个人项目 · CPU · 无 API · 防火墙回放与多格式合成日志**
 
-为什么每条日志都能正常解析，告警却少了一半？在 Colab 中运行全部单元格，先读第 2 节的结果，再检查第 6 条记录。核心代码和样本已随笔记本打包，不需要访问 GitHub 或安装依赖。
+**V0.4 快速演示**　两套映射都产生 2 个告警源，为什么只能接受其中一套？在 Colab 运行全部单元格，直接看第 7 节。第 7.2 节可切换故障类型，无需访问 GitHub 或安装依赖。
 
 **V0.3 快速演示**　运行全部单元格，直接看第 6 节。为什么三家设备分别没有告警，合在一起却能识别同一个来源？如果两个源 IP 不一致，直接选一个又会怎样？
 
@@ -227,9 +227,83 @@ print("若直接选择 src，会多报", extra)
 assert extra == ["192.0.2.21"]
 """)
 md("""
-## 7　讲给面试官听
+## 7　告警总数相同，来源也相同吗？
 
-在这 8 条合成日志里，三家设备分别回放都没达到阈值。按各自版本映射后，跨设备识别出一个预期告警源。把冲突送审还避免了一次无依据的告警。复核者能沿行号、手册编号和字段证据找到原因。
+换一组独立的 16 行合成输入。10 条应可回放，每条核对时间、源 IP、目的 IP、目的端口、原动作、动作分类，共 60 项。另有 4 条应复核、2 条应报错。它们用于检查处置结果，不计入 60 项。
+
+先运行下面两格，比较手册映射和一个故意对调 DROP 与 PASS 的候选。标注仅在完成回放后用于打分。候选只作用于内存副本。
+""")
+quality_source = (root / "quality.py").read_text(encoding="utf-8")
+code(quality_source.split("# 以下代码也用于自包含笔记本", 1)[1])
+code("quality_lines = "+repr(read("quality.txt"))+".splitlines()\n"
+     +"quality_gold = "+repr(read("quality_gold.json"))+"\n"
+     +"inverted = "+repr(read("quality_inverted.json"))+"\n"+"""
+def run_quality(candidate_text=None):
+    return evaluate_quality(quality_lines, profiles, quality_gold, candidate_text)
+
+baseline, inverted_report = run_quality(), run_quality(inverted)
+assert baseline["passed"] and not inverted_report["passed"]
+assert baseline["fields"]["correct"] == 60 and inverted_report["fields"]["correct"] == 58
+assert inverted_report["alerts"]["fp"] == ["192.0.2.41"]
+assert inverted_report["alerts"]["fn"] == ["192.0.2.31"]
+for title, report in [("当前手册", baseline), ("动作反转", inverted_report)]:
+    metrics, alerts = report["fields"], report["alerts"]
+    print(title, "｜结构解析", report["parsed"], "/ 16 ｜字段正确", metrics["correct"], "/ 60")
+    print("告警源", report["summary"]["alert_sources"])
+    print("误报", alerts["fp"], "漏报", alerts["fn"])
+    print("精确率", format(alerts["precision"], ".0%"), "召回率", format(alerts["recall"], ".0%"))
+print("预期复核", baseline["summary"]["review_lines"], "预期错误", baseline["summary"]["error_lines"])
+""")
+md("""
+### 7.1　从错误告警追到原始字段
+
+第 3 行 DROP 误判为放行，192.0.2.31 少了一次拒绝。第 6 行 PASS 误判为拒绝，192.0.2.41 多了一次拒绝。192.0.2.51 仍然命中。下方打印具体的原始行、期望和实际值。
+""")
+code("""
+for diff in inverted_report["differences"]:
+    n = diff["line"]
+    print("第", n, "行", quality_lines[n - 1])
+    print(diff["field"], "期望", diff["expected"], "实际", diff["actual"])
+assert [d["line"] for d in inverted_report["differences"]] == [3, 6]
+""")
+md("""
+### 7.2　自己改一次映射
+
+在 Colab 下拉选择一种情形，单独重跑下方单元格。选「遗漏源别名」时，观察转待核的第 3 行是否仍计入分母。选「忽略冲突」时，字段正确率和告警源都正常，但第 12 行的端口冲突没有送审，仍应退回该配置。
+""")
+code("""
+scenario = "忽略冲突" #@param ["当前手册", "动作反转", "遗漏源别名", "忽略冲突"]
+from copy import deepcopy
+
+def try_mapping(name):
+    if name == "当前手册":
+        return run_quality()
+    if name == "动作反转":
+        return run_quality(inverted)
+    changes = {"遗漏源别名": (("NetLab", "v1"), "source.ip", ["source_ip"]),
+               "忽略冲突": (("FlowLab", "v3"), "destination.port", ["dst_port"])}
+    key, field, aliases = changes[name]
+    trial = deepcopy(profiles[key])
+    trial["fields"][field] = aliases
+    return run_quality(json.dumps([trial]))
+
+trial_report = try_mapping(scenario)
+q = trial_report["fields"]
+print(scenario, "｜", "通过这组样本" if trial_report["passed"] else "退回复核")
+print("字段正确", q["correct"], "/", q["total"], "错值", q["wrong"], "缺失", q["missing"])
+print("冲突复核率", format(trial_report["conflicts"]["review_rate"], ".0%"))
+print("误报告警源", trial_report["alerts"]["fp"], "漏报告警源", trial_report["alerts"]["fn"])
+for difference in trial_report["differences"]:
+    print(difference)
+assert trial_report["passed"] == (scenario == "当前手册")
+assert run_quality() == baseline
+""")
+md("""
+## 8　讲给面试官听
+
+第 7 节中，错误映射让 60 项字段中仅有 2 项出错。告警源数量没有变，但两个预期来源只保住了一个。因此我会同时核对字段、复核分流和告警源集合，再决定是否接受规则变更。
+
+第 6 节的 8 条合成日志里，三家设备分别回放都没达到阈值。按各自版本映射后，跨设备识别出一个预期告警源。把冲突送审还避免了一次无依据的告警。复核者能沿行号、手册编号和字段证据找到原因。
 
 结构解析检查值能否提取，语义校验检查字段代表的业务动作，告警回放检查下游规则是否仍然能找到指定事件。手册没有定义的 inspect 不能靠猜测补全。
 
