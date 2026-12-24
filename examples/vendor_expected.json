@@ -1,0 +1,8 @@
+{
+  "ready": [1, 2, 3, 4, 5, 6],
+  "review": [7, 8],
+  "error": [],
+  "types": ["denied", "denied", "denied", "allowed", "denied", "denied", "denied", null],
+  "sources": ["192.0.2.11", "192.0.2.11", "192.0.2.11", "192.0.2.12", "192.0.2.21", "192.0.2.21", null, "192.0.2.21"],
+  "alerts": ["192.0.2.11"]
+}

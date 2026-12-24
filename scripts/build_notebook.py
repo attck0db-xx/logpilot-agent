@@ -15,10 +15,12 @@ def md(s): put("markdown",s)
 def code(s): put("code",s)
 
 md("""
-# LogPilot Agent  /  01　解析与告警回放
-**0.2.1 · 个人项目 · CPU · 无 API · 防火墙回放与多格式合成日志**
+# LogPilot Agent  /  多厂商归一化与告警回放
+**0.3.0 · 个人项目 · CPU · 无 API · 防火墙回放与多格式合成日志**
 
 为什么每条日志都能正常解析，告警却少了一半？在 Colab 中运行全部单元格，先读第 2 节的结果，再检查第 6 条记录。核心代码和样本已随笔记本打包，不需要访问 GitHub 或安装依赖。
+
+**V0.3 快速演示**　运行全部单元格，直接看第 6 节。为什么三家设备分别没有告警，合在一起却能识别同一个来源？如果两个源 IP 不一致，直接选一个又会怎样？
 
 前四节演示固定 Syslog 子集，第 5 节演示多格式提取。当前使用预置候选映射。第 4 节可用 Codex 生成新配置，程序不会自动调用外部模型。
 """)
@@ -157,7 +159,77 @@ assert tag_rows[3]["error"] == "重复字段 user" and tag_rows[3]["line_no"] ==
 assert tag_rows[4]["body"] == "123: value"
 """)
 md("""
-## 6　讲给面试官听
+## 6　跨厂商归一化与告警验证
+
+同一租户的三台虚构设备记录了不同的连接。FlowLab 用 src_ip 和 block，NetLab 用 srcip 和 DROP，EdgeLab 用 sip 和 reject。我们先查各自版本的合成手册，再沿用第 2 节的 60 秒告警规则。只让 ready 记录参与回放。
+
+第一格载入标准库代码。运行后看下一格中的 8 条结果。设备动作保留在 event.action，规则使用 event.type 判断是否拒绝。
+""")
+code((root/"ecs_mapping.py").read_text(encoding="utf-8"))
+code("vendor_lines = "+repr(read("vendors.txt"))+".splitlines()\n"
+     +"profiles = load_profiles("+repr(read("vendor_profiles.json"))+")\n"
+     +"vendor_gold = json.loads("+repr(read("vendor_expected.json"))+")\n"+"""
+mapped = normalize_records(parse_records(vendor_lines), profiles)
+summary = network_summary(mapped)
+for row in mapped:
+    e = row["ecs"]
+    reason = "、".join(i["detail"] for i in row["issues"])
+    print(row["line_no"], e["observer.vendor"], e["observer.version"],
+          e.get("source.ip", "未选定"), e["event.action"], "→",
+          e["event.type"] or "未分类", row["status"], reason)
+print("可回放", summary["ready"], "条，待复核行", summary["review_lines"])
+assert [r["line_no"] for r in mapped if r["status"] == "ready"] == vendor_gold["ready"]
+assert summary["review_lines"] == vendor_gold["review"]
+assert summary["error_lines"] == vendor_gold["error"]
+assert [r["ecs"].get("source.ip") for r in mapped] == vendor_gold["sources"]
+assert [r["ecs"]["event.type"] for r in mapped] == [[t] if t else [] for t in vendor_gold["types"]]
+""")
+md("""
+### 6.1　哪三条事件触发了告警？
+
+源 192.0.2.11 在 0、25、60 秒各有一条独立拒绝事件。先逐厂商回放，再把时区和动作统一后合并回放。最后把第 3 条推迟 1 秒，确认时间边界。在 Colab 把 delay_seconds 改为 0 并重跑这格，可以观察告警重新出现。
+""")
+code("""
+for name in sorted({r["ecs"]["observer.vendor"] for r in mapped}):
+    part = [r for r in mapped if r["ecs"]["observer.vendor"] == name]
+    print(name, "单独回放", network_summary(part)["alert_sources"])
+    assert not network_summary(part)["alert_sources"]
+print("跨厂商回放", summary["alert_sources"])
+for row in mapped[:3]:
+    print(row["line_no"], row["ecs"]["@timestamp"], row["ecs"]["event.action"], row["ref"])
+assert summary["alert_sources"] == vendor_gold["alerts"]
+delay_seconds = 1 #@param {type:"slider", min:0, max:10, step:1}
+assert 0 <= delay_seconds <= 10
+later = vendor_lines.copy()
+later[2] = later[2].replace("01:01:00", f"01:01:{delay_seconds:02d}")
+delayed = network_summary(normalize_records(parse_records(later), profiles))
+print("第 3 行推迟", delay_seconds, "秒后的告警源", delayed["alert_sources"])
+assert delayed["alert_sources"] == (vendor_gold["alerts"] if delay_seconds == 0 else [])
+""")
+md("""
+### 6.2　一个冲突字段能多报一个告警吗？
+
+第 4 行的 00443 和 443 是同一端口。第 7 行两个源 IP 不同，无法确认第 3 次拒绝属于谁。第 8 行 inspect 没有手册依据，继续待核。
+
+下方反例仅对内存中的副本强行采用 src，原记录和映射配置保持不变。观察多出来的告警源。真实部署还需要核实是否有多台设备重复上报同一次连接。
+""")
+code("""
+print("第 4 行", mapped[3]["evidence"]["destination.port"], "→", mapped[3]["ecs"]["destination.port"])
+conflict = mapped[6]
+print("第 7 行", conflict["evidence"]["source.ip"], conflict["issues"][0]["detail"])
+print("第 8 行", mapped[7]["ecs"]["event.action"], mapped[7]["issues"][0]["detail"])
+assert "source.ip" not in conflict["ecs"]
+ready = [r["ecs"] for r in mapped if r["status"] == "ready"]
+assumed = dict(conflict["ecs"])
+assumed["source.ip"] = conflict["evidence"]["source.ip"]["fields.src"]
+extra = sorted(set(alert_sources(ready + [assumed])) - set(summary["alert_sources"]))
+print("若直接选择 src，会多报", extra)
+assert extra == ["192.0.2.21"]
+""")
+md("""
+## 7　讲给面试官听
+
+在这 8 条合成日志里，三家设备分别回放都没达到阈值。按各自版本映射后，跨设备识别出一个预期告警源。把冲突送审还避免了一次无依据的告警。复核者能沿行号、手册编号和字段证据找到原因。
 
 结构解析检查值能否提取，语义校验检查字段代表的业务动作，告警回放检查下游规则是否仍然能找到指定事件。手册没有定义的 inspect 不能靠猜测补全。
 

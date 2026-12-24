@@ -1,21 +1,68 @@
-# logpilot-agent
-Syslog parsing, ECS normalization and alert regression testing for security operations.
+# LogPilot Agent
 
-**0.2.1 · 安全日志接入与告警回归实验**
+**V0.3 · 多厂商安全日志归一化与告警回放**
 
-如果设备升级后解析成功率仍然是 100%，如何证明「拒绝连接」没有被误判为「放行」？这个项目把日志解析、字段归一化和告警回放分开验证。使用 10 条虚构防火墙日志、一个模拟手册与两个固件版本。
+三家设备各记录了一次拒绝，为什么分开看都没有告警，合在一起却能发现可疑来源？当一条记录同时带有两个不同的源 IP，系统该用哪一个？
 
-## 第一次运行
-
-在仓库根目录使用 Python 3.11 或更新版本，推荐 3.12。使用标准库和 CPU，无需下载模型或提供密钥。
+用 Python 3.11+ 标准库和合成数据验证整个过程。可在 CPU 上离线运行，无需密钥。第一次看项目可以直接打开[自包含 Colab 笔记本](notebooks/LogPilot_Quickstart.ipynb)，全部运行后看第 6 节。也可以在仓库根目录执行以下命令。
 
 ```bash
-python3 --version
+python3 -m logpilot normalize examples/vendors.txt --summary
+python3 -m logpilot normalize examples/vendors.txt
 python3 -m unittest discover -s tests -v
-python3 -m logpilot demo
 ```
 
-0.2.1 共 46 项测试，其中 4 项覆盖数字开头的 RFC 3164 程序名。也可以把 [演示笔记本](notebooks/LogPilot_Quickstart.ipynb) 上传到 [Google Colab](https://colab.research.google.com/)，在 CPU 环境全部运行。笔记本包含完整样本和核心逻辑，无需访问私有仓库。
+第一条显示汇总，第二条增加逐行证据。当前 66 项测试，保留前版 46 项。
+
+## 三分钟演示
+
+[8 条输入](examples/vendors.txt)代表同一环境中的独立网络事件。6 条可以回放，2 条待人工复核，0 条解析错误。使用原有规则，对同一源 IP 在 60 秒内的至少 3 次拒绝告警，包含第 60 秒。
+
+| 原始行号 | 观察到的差异 | 程序如何处理 |
+| --- | --- | --- |
+| 1–3 | Syslog、JSON、KV 分别记录 block、DROP、reject | 统一时区和动作分类。源 `192.0.2.11` 在第 0、25、60 秒各有一次拒绝，成为唯一告警源 |
+| 4 | `dst_port=443` 和 `dpt=00443` | 转为整数后相等，保留两个原值供追溯 |
+| 5–6 | `192.0.2.21` 已有两次拒绝 | 还差一次才达到阈值 |
+| 7 | `src=192.0.2.21`，`src_ip=192.0.2.99` | 不写入冲突的 `source.ip`，整条转人工。直接选 src 会额外触发一次无依据的告警 |
+| 8 | `inspect` 在当前固件手册中没有分类 | 保留原动作，`event.type` 为空数组，转人工 |
+
+笔记本第 6.1 节将第 3 条默认推迟一秒，观察告警消失。第 6.2 节在副本中模拟直接选用第 7 行的 src，观察新增的告警源。演示不更改原始数据和审核规则。
+
+## 虚构设备手册与映射边界
+
+[映射表](examples/vendor_profiles.json)按厂商和固件版本精确匹配，区分大小写。表中列举的规则只适用于本项目合成样本。F-01 至 F-04 沿用[旧版手册](examples/manual.json)。F-05、N-01 和 E-01 的定义见下表。
+
+| 厂商与版本 | 依据 | 正文时间 | 源 IP / 目的 IP | 目的端口 | 原动作字段 | 拒绝 / 放行 |
+| --- | --- | --- | --- | --- | --- | --- |
+| FlowLab v1 | F-01、02、03 | ts | src / dst | dpt | action | deny / allow |
+| FlowLab v2 | F-01、02、04 | ts | src / dst | dpt | action | block / allow |
+| FlowLab v3 | F-05 | ts | src_ip 或 src / dst_ip 或 dst | dst_port 或 dpt | action | block / allow |
+| NetLab v1 | N-01 | time | srcip 或 source_ip / dstip | dstport | decision | DROP / PASS |
+| EdgeLab v1 | E-01 | timestamp | sip / dip | dport | result | reject / permit |
+
+1. [解析器](log_formats.py)先保留行号、原文、头部与正文。输入正文提供 `vendor`、`ver`。单一来源可用 `--vendor FlowLab` 指定厂商，与正文不一致时转人工。不根据字段名推断设备。没有来源认证，真实接入应由可信采集端提供身份。
+2. [归一化模块](ecs_mapping.py)只使用该版本声明的别名及对应的扁平 ECS 键。正文中已有的同名目标字段也参与比较。未声明的其他键只留在原文，不猜测含义。地址支持 IPv4、无作用域的 IPv6，目标端口为 0–65535 的整数。时间要求带时区并统一到 UTC。RFC 5424 头时间与正文时间同时存在时须一致。RFC 3164 的缺失年份和时区不补猜。
+3. `ecs` 保存安全可取的字段，`event.action` 保留厂商原值，`event.type` 使用数组。按本表将拒绝与放行归为 `denied` 与 `allowed`。输入自带的分类不能覆盖手册。每条记录含行号、`raw`、手册编号 `ref`、候选值 `evidence` 和问题 `issues`。相同值合并，冲突字段不选边。
+4. 只有 `ready` 参与回放。缺字段、未知厂商或版本、未知动作、有歧义或冲突进入 `review`。解析失败和无效值进入 `error`，批次中其余行继续处理。退出码 0 允许存在待复核行，1 表示有错误行，2 表示输入或配置错误。自动化程序需单独检查 `review_lines`。审计输出含原文，仅供脱敏或合成数据使用。
+
+同一入口支持显式 CSV 模式。已知单一来源的旧样本可按下面的命令复用。CSV 命令从第一行开始读取数据。
+
+```bash
+python3 -m logpilot normalize examples/firewall.syslog --vendor FlowLab --summary
+# 本例使用无表头的合成 CSV 文件
+python3 -m logpilot normalize examples/flowlab.csv --format csv --vendor FlowLab --csv-header ver,ts,src_ip,dst_ip,dst_port,action
+```
+
+扩展时先根据手册添加独立厂商版本条目，填写别名、动作和引用，再加对照测试。加载器拒绝重复键、重复档案、别名复用和未定义的目标字段。配置需要人工审核，程序不校验引用文档的真实性。[固定预期](examples/vendor_expected.json)与规则和输入分离，仅供测试和演示断言。参考 Elastic 的[事件字段](https://www.elastic.co/docs/reference/ecs/ecs-event)、[源字段](https://www.elastic.co/docs/reference/ecs/ecs-source)、[目标字段](https://www.elastic.co/docs/reference/ecs/ecs-destination)和[事件分类](https://www.elastic.co/docs/reference/ecs/ecs-allowed-values-event-type)。
+
+## 早期演示 · 固件升级与告警回归
+
+如果设备升级后解析成功率仍然是 100%，如何证明「拒绝连接」没有被误判为「放行」？以下独立实验保留原版 10 条虚构防火墙日志、一个模拟手册与两个固件版本。
+
+```bash
+python3 -m logpilot demo
+python3 -m logpilot check examples/candidate.json
+```
 
 | 方案 | 结构解析 | 动作已赋值 | 标注动作正确 | 预期告警源命中 | 待核行号 |
 | --- | --- | --- | --- | --- | --- |
@@ -105,6 +152,9 @@ status 为 ok 或 error。失败时 error 给出原因，line_no 从 1 开始，
 - RFC 3164 不推断年份或时区。支持 `sshd[42]:`、`3proxy[42]:` 等带 PID 的标签。程序名可有前导数字，随后须有英文字母或下划线。无 PID 时，程序名后需要冒号、空格或制表符及非空正文，例如 `3proxy: user=alice`。纯数字前缀 `123: value`、`user:alice`、IPv6 地址和 URL 会完整留在正文中。
 - RFC 5424 支持版本 1，结构化数据保留为原文。仅做基础格式检查，未覆盖完整 RFC。未知动作仍按原流程人工复核。
 
+<details>
+<summary>初次搭建 GitHub 与 Codex Cloud 的步骤（已有仓库可跳过）</summary>
+
 ## GitHub 与 Codex Cloud
 
 1. 在 GitHub 创建个人私有仓库 `logpilot-agent`，勾选 README，选择 Python 的忽略模板，许可证可留空。
@@ -122,6 +172,8 @@ python3 -m unittest discover -s tests -v 和 python3 -m logpilot demo。
 先不要改代码。给我一条现场演示可以验证的结论。
 ```
 
+</details>
+
 ## 用 Codex 做一次真实的候选映射
 
 先执行 `python3 -m logpilot brief`，复制输出到新的 Codex 对话，只提供这份任务。将结果按原样保存到临时的 `draft.json`，然后在项目根目录执行以下命令。也可直接使用笔记本第 4 节的输入框。
@@ -136,6 +188,8 @@ python3 -m logpilot check draft.json
 
 | 文件或函数 | 要回答的问题 |
 | --- | --- |
+| [多厂商输入](examples/vendors.txt) 与 [映射表](examples/vendor_profiles.json) | 同一个源 IP 在不同产品里如何命名？ |
+| [ecs_mapping.py](ecs_mapping.py) 的 map_network | 如何保存证据并隔离冲突？ |
 | [原始样本](examples/firewall.syslog) 与 [手册](examples/manual.json) | 怎样区分上报设备和通信源 IP？ |
 | [logpilot.py](logpilot.py) 的 parse_line、parse_batch | 如何拆分时间、头部、正文并隔离异常行？ |
 | normalize、candidate | 如何保留厂商原值，拒绝缺少依据的映射？ |
@@ -148,8 +202,4 @@ python3 -m logpilot check draft.json
 
 ## 下一步
 
-第一项建议变更是支持同一虚构厂商的 v3 字段别名。为 src_ip、dst_ip 添加明确的版本映射。字段冲突应转人工。旧版测试与既有标注不变。之后再扩展手册检索、Agent 自动调用本地工具和失败复测。当前为离线工具与人工转交 Codex 的工作流，尚未接入运行时模型、付费 API 或真实 SIEM。演示数据不能证明生产准确率或工时节省。
-
-- [Codex Cloud 环境配置](https://learn.chatgpt.com/docs/environments/cloud-environments)
-- [ECS 日志字段](https://www.elastic.co/docs/reference/ecs/ecs-log)
-- [ECS 事件类型](https://www.elastic.co/docs/reference/ecs/ecs-allowed-values-event-type)
+V0.4 可以用单独的标注集衡量字段正确率、缺失率和冲突复核率，再考虑接入模型生成候选映射。当前未接入运行时模型、付费 API 或真实 SIEM。样本假设来自同一租户，没有多设备重复采集、NAT 归因和大文件流式处理。演示结果不能外推生产准确率或工时节省。

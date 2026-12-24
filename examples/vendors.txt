@@ -1,0 +1,8 @@
+<134>1 2026-12-24T09:00:00+08:00 lab-fw filter - FLOW - vendor=FlowLab ver=v3 src_ip=192.0.2.11 dst_ip=198.51.100.8 dst_port=443 action=block
+{"vendor":"NetLab","ver":"v1","time":"2026-12-24T01:00:25Z","srcip":"192.0.2.11","dstip":"198.51.100.9","dstport":443,"decision":"DROP"}
+vendor=EdgeLab ver=v1 timestamp=2026-12-24T01:01:00Z sip=192.0.2.11 dip=198.51.100.10 dport=22 result=reject
+vendor=FlowLab ver=v3 ts=2026-12-24T01:01:01Z src_ip=192.0.2.12 src=192.0.2.12 dst_ip=198.51.100.8 dpt=00443 dst_port=443 action=allow
+vendor=FlowLab ver=v1 ts=2026-12-24T01:02:00Z src=192.0.2.21 dst=198.51.100.8 dpt=443 action=deny
+{"vendor":"NetLab","ver":"v1","time":"2026-12-24T01:02:15Z","source_ip":"192.0.2.21","dstip":"198.51.100.9","dstport":443,"decision":"DROP"}
+vendor=FlowLab ver=v3 ts=2026-12-24T01:02:30Z src=192.0.2.21 src_ip=192.0.2.99 dst_ip=198.51.100.10 dpt=443 action=block
+vendor=FlowLab ver=v2 ts=2026-12-24T01:02:45Z src=192.0.2.21 dst=198.51.100.8 dpt=443 action=inspect

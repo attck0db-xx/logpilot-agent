@@ -1,0 +1,44 @@
+[
+  {
+    "vendor": "FlowLab", "version": "v1", "ref": "F-01/F-02/F-03",
+    "fields": {
+      "@timestamp": ["ts"], "source.ip": ["src"], "destination.ip": ["dst"],
+      "destination.port": ["dpt"], "event.action": ["action"]
+    },
+    "actions": {"deny": "denied", "allow": "allowed"}
+  },
+  {
+    "vendor": "FlowLab", "version": "v2", "ref": "F-01/F-02/F-04",
+    "fields": {
+      "@timestamp": ["ts"], "source.ip": ["src"], "destination.ip": ["dst"],
+      "destination.port": ["dpt"], "event.action": ["action"]
+    },
+    "actions": {"block": "denied", "allow": "allowed"}
+  },
+  {
+    "vendor": "FlowLab", "version": "v3", "ref": "F-05",
+    "fields": {
+      "@timestamp": ["ts"], "source.ip": ["src_ip", "src"],
+      "destination.ip": ["dst_ip", "dst"], "destination.port": ["dst_port", "dpt"],
+      "event.action": ["action"]
+    },
+    "actions": {"block": "denied", "allow": "allowed"}
+  },
+  {
+    "vendor": "NetLab", "version": "v1", "ref": "N-01",
+    "fields": {
+      "@timestamp": ["time"], "source.ip": ["srcip", "source_ip"],
+      "destination.ip": ["dstip"], "destination.port": ["dstport"],
+      "event.action": ["decision"]
+    },
+    "actions": {"DROP": "denied", "PASS": "allowed"}
+  },
+  {
+    "vendor": "EdgeLab", "version": "v1", "ref": "E-01",
+    "fields": {
+      "@timestamp": ["timestamp"], "source.ip": ["sip"], "destination.ip": ["dip"],
+      "destination.port": ["dport"], "event.action": ["result"]
+    },
+    "actions": {"reject": "denied", "permit": "allowed"}
+  }
+]
