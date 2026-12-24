@@ -1,0 +1,11 @@
+[
+  {
+    "vendor": "NetLab", "version": "v1", "ref": "N-01-demo-inverted",
+    "fields": {
+      "@timestamp": ["time"], "source.ip": ["srcip", "source_ip"],
+      "destination.ip": ["dstip"], "destination.port": ["dstport"],
+      "event.action": ["decision"]
+    },
+    "actions": {"DROP": "allowed", "PASS": "denied"}
+  }
+]

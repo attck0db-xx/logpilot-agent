@@ -1,0 +1,23 @@
+{
+  "input_sha256": "1985eddc392af155f1a369361976eb93398e785d15539b0cdcd399e8e744c798",
+  "alerts": ["192.0.2.31", "192.0.2.51"],
+  "columns": ["@timestamp", "source.ip", "destination.ip", "destination.port", "event.action", "event.type"],
+  "rows": [
+    {"line": 1, "ready": ["2026-12-24T10:00:00+00:00", "192.0.2.31", "198.51.100.31", 443, "block", ["denied"]]},
+    {"line": 2, "ready": ["2026-12-24T10:00:20+00:00", "192.0.2.31", "198.51.100.32", 22, "reject", ["denied"]]},
+    {"line": 3, "ready": ["2026-12-24T10:00:40+00:00", "192.0.2.31", "198.51.100.33", 443, "DROP", ["denied"]]},
+    {"line": 4, "ready": ["2026-12-24T10:01:00+00:00", "192.0.2.41", "198.51.100.32", 80, "block", ["denied"]]},
+    {"line": 5, "ready": ["2026-12-24T10:01:30+00:00", "192.0.2.41", "198.51.100.31", 443, "reject", ["denied"]]},
+    {"line": 6, "ready": ["2026-12-24T10:02:00+00:00", "192.0.2.41", "198.51.100.33", 8443, "PASS", ["allowed"]]},
+    {"line": 7, "ready": ["2026-12-24T10:03:00+00:00", "192.0.2.51", "198.51.100.31", 443, "deny", ["denied"]]},
+    {"line": 8, "ready": ["2026-12-24T10:03:25+00:00", "192.0.2.51", "198.51.100.32", 443, "block", ["denied"]]},
+    {"line": 9, "ready": ["2026-12-24T10:03:55+00:00", "192.0.2.51", "198.51.100.33", 22, "reject", ["denied"]]},
+    {"line": 10, "ready": ["2026-12-24T10:05:00+00:00", "2001:db8::7", "2001:db8::8", 443, "allow", ["allowed"]]},
+    {"line": 11, "review": ["conflict", "source.ip"]},
+    {"line": 12, "review": ["conflict", "destination.port"]},
+    {"line": 13, "review": ["unknown_action", "event.action"]},
+    {"line": 14, "review": ["missing", "destination.port"]},
+    {"line": 15, "error": ["invalid", "destination.port"]},
+    {"line": 16, "error": ["parse_error", "raw"]}
+  ]
+}
