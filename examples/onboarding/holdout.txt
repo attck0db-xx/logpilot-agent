@@ -1,0 +1,8 @@
+vendor=NetLab ver=v1 seen_at=2026-12-21T11:11:00+08:00 ep_a=192.0.2.71 ep_b=198.51.100.71 svc_n=443 rule_rc=K4
+{"vendor":"NetLab","ver":"v1","seen_at":"2026-12-21T03:11:17Z","ep_a":"192.0.2.71","ep_b":"198.51.100.72","svc_n":22,"rule_rc":"K4"}
+<134>1 2026-12-21T03:12:00Z lab3 net - FLOW - vendor=NetLab ver=v1 seen_at=2026-12-21T03:12:00Z ep_a=192.0.2.71 ep_b=198.51.100.73 svc_n=8443 rule_rc=K4
+vendor=NetLab ver=v1 seen_at=2026-12-21T03:15:00Z ep_a=192.0.2.81 ep_b=198.51.100.81 svc_n=443 rule_rc=R7
+vendor=NetLab ver=v1 seen_at=2026-12-21T03:15:20Z ep_a=192.0.2.81 ep_b=198.51.100.82 svc_n=80 rule_rc=R7
+{"vendor":"NetLab","ver":"v1","seen_at":"2026-12-21T03:15:49Z","ep_a":"192.0.2.81","ep_b":"2001:db8::83","svc_n":"00443","rule_rc":"R7"}
+vendor=NetLab ver=v1 seen_at=2026-12-21T03:20:01Z ep_a=192.0.2.91 ep_b=198.51.100.91 svc_n=22 rule_rc=H2
+vendor=NetLab ver=v1 seen_at=2026-12-21T03:20:12Z ep_a=192.0.2.92 srcip=192.0.2.93 ep_b=198.51.100.92 svc_n=443 rule_rc=K4

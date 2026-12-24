@@ -1,0 +1,17 @@
+{
+  "vendor": "NetLab",
+  "version": "v1",
+  "ref": "N-01C",
+  "extends": "N-01",
+  "title": "虚构设备手册 · v1 紧凑导出补充说明",
+  "clauses": [
+    {"id":"C11","kind":"field","token":"ep_b","text":"会话接收方的 IP 地址。"},
+    {"id":"C12","kind":"field","token":"seen_at","text":"首次观察到连接的事件时间，含 UTC 偏移。"},
+    {"id":"C13","kind":"field","token":"rule_rc","text":"策略引擎输出的原始动作码，见本页动作说明。"},
+    {"id":"C14","kind":"field","token":"svc_n","text":"接收方监听的服务端口，十进制。"},
+    {"id":"C15","kind":"field","token":"ep_a","text":"发起连接一方的 IP 地址。"},
+    {"id":"C21","kind":"action","token":"K4","text":"策略阻止本次连接，未向接收方转发。"},
+    {"id":"C22","kind":"action","token":"R7","text":"策略准许本次连接通过。"},
+    {"id":"C23","kind":"unresolved","token":"H2","text":"只说明等待二次判断，没有最终处置依据。"}
+  ]
+}

@@ -1,0 +1,1 @@
+{"vendor":"NetLab","version":"v1","ref":"N-01C","fields":{"@timestamp":"C12","source.ip":"C15","destination.ip":"C11","destination.port":"C14","event.action":"C13"},"actions":{"allowed":"C22","denied":"C21"},"review":["C23"]}
