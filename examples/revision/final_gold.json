@@ -1,0 +1,16 @@
+{
+  "input_sha256": "38624c9b9377e62390da5d639cb2d895554aa25e47dd6c5723cea5227a4fea07",
+  "alerts": ["2001:db8:3::19"],
+  "columns": ["@timestamp", "source.ip", "destination.ip", "destination.port", "event.action", "event.type"],
+  "rows": [
+    {"line": 1, "ready": ["2026-12-22T00:00:54+00:00", "2001:db8:3::19", "198.51.100.46", 443, "K4", ["denied"]]},
+    {"line": 2, "ready": ["2026-12-22T00:00:00+00:00", "2001:db8:3::19", "198.51.100.45", 22, "K4", ["denied"]]},
+    {"line": 3, "ready": ["2026-12-22T00:00:39+00:00", "2001:db8:3::19", "198.51.100.46", 443, "K4", ["denied"]]},
+    {"line": 4, "ready": ["2026-12-22T00:01:00+00:00", "192.0.2.123", "198.51.100.44", 80, "K4", ["denied"]]},
+    {"line": 5, "ready": ["2026-12-22T00:01:05+00:00", "192.0.2.123", "198.51.100.44", 443, "K4", ["denied"]]},
+    {"line": 6, "ready": ["2026-12-22T00:01:07+00:00", "192.0.2.123", "198.51.100.45", 443, "R7", ["allowed"]]},
+    {"line": 7, "review": ["conflict", "destination.port"]},
+    {"line": 8, "review": ["unknown_action", "event.action"]},
+    {"line": 9, "error": ["invalid", "destination.port"]}
+  ]
+}

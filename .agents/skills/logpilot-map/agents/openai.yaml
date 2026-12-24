@@ -1,5 +1,5 @@
 interface:
   display_name: "LogPilot 映射助手"
-  short_description: "为合成设备样本起草带手册引用的 ECS 映射并离线复核"
+  short_description: "为合成设备样本起草、复核并按反馈修订 ECS 映射"
 policy:
   allow_implicit_invocation: false

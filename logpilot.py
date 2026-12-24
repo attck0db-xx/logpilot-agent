@@ -1,4 +1,4 @@
-"""LogPilot 0.5.0 · 多格式日志解析与离线告警回放。"""
+"""LogPilot 0.6.0 · 多格式日志解析与离线告警回放。"""
 from __future__ import annotations
 
 import argparse
@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from ipaddress import ip_address
 from pathlib import Path
 
-VERSION = "0.5.0"
+VERSION = "0.6.0"
 BASE = {("v1", "deny"): "denied", ("v1", "allow"): "allowed",
         ("v2", "allow"): "allowed"}
 
@@ -204,9 +204,19 @@ def main():
     commands.add_parser("map-brief", help="为 Codex 准备手册和开发样本摘要")
     review = commands.add_parser("review-map", help="核对映射引用并回放两组标注数据")
     review.add_argument("file", help="候选 JSON 文件，传 - 从标准输入读取")
+    repair = commands.add_parser("repair-map", help="限制修订次数、保留轨迹并独立终验")
+    repair.add_argument("file", type=Path, nargs="?", help="初稿，默认为双重互换的合成反例")
+    repair.add_argument("--max-retries", type=int, choices=(0, 1, 2), default=2,
+                        help="初稿之外最多几次修订，默认 2")
+    repair.add_argument("--interactive", action="store_true",
+                        help="向标准错误输出修订请求，从标准输入逐行读取候选 JSON")
+    repair.add_argument("--audit", type=Path, help="独占创建 JSONL 审计文件，已有文件不会覆盖")
     args = parser.parse_args()
     root = Path(__file__).resolve().parent / "examples"
     try:
+        if args.command == "repair-map":
+            from revision import run_repair_cli
+            return run_repair_cli(root, args)
         if args.command in ("map-brief", "review-map"):
             from mapping_task import MAP_LIMIT, mapping_brief, review_mapping
 
