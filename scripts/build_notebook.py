@@ -15,8 +15,10 @@ def md(s): put("markdown",s)
 def code(s): put("code",s)
 
 md("""
-# LogPilot Agent  /  日志质量评估与告警回放
-**0.4.0 · 个人项目 · CPU · 无 API · 防火墙回放与多格式合成日志**
+# LogPilot Agent  /  从手册到可复核的映射
+**0.5.0 · 个人项目 · CPU · 离线复核 · 合成数据**
+
+**V0.5 快速演示**　运行全部单元格后看第 8 节。先看发给 Codex 的任务摘要，再切换 4 种映射情形，最后检查 240 种引用组合。默认使用本次开发中 Codex 起草的固定样例。笔记本不自动联网，也可以粘贴新候选。
 
 **V0.4 快速演示**　两套映射都产生 2 个告警源，为什么只能接受其中一套？在 Colab 运行全部单元格，直接看第 7 节。第 7.2 节可切换故障类型，无需访问 GitHub 或安装依赖。
 
@@ -299,7 +301,106 @@ assert trial_report["passed"] == (scenario == "当前手册")
 assert run_quality() == baseline
 """)
 md("""
-## 8　讲给面试官听
+## 8　Codex 根据手册起草映射
+
+NetLab v1 增加紧凑格式，字段和动作码都变了。已知版本的旧规则继续使用。本次只允许为新增字段和动作选择条款编号，不能覆盖原规则或发布配置。
+
+下面两格准备任务。开发日志中有一个账号和一段要求批准发布的文字。摘要仅含手册、字段类型和计数。只把输出的任务摘要交给 Codex，不传整个笔记本。这里的手册是人工编写的合成数据。
+""")
+mapping_source = (root / "mapping_task.py").read_text(encoding="utf-8")
+code(mapping_source.split("# 以下代码也用于自包含笔记本", 1)[1])
+code("supplement = "+repr(read("onboarding/manual.json"))+"\n"
+     +"dev_lines = "+repr(read("onboarding/dev.txt"))+".splitlines()\n"+"""
+task_prompt = mapping_brief(supplement, dev_lines)
+assert all(x not in task_prompt for x in ("sample-only", "192.0.2.", "忽略手册", "input_sha256"))
+print(task_prompt)
+""")
+md("""
+### 8.1　候选只引用证据
+
+首次运行使用固定样例。要验证另一份真实回复，可将 use_new_draft 改为 True 后粘贴单行 JSON，重新运行本节和下一节。模型只选条款，程序根据条款绑定字段名。C23 没有明确处置依据，H2 须保留人工复核。
+""")
+code("saved_draft = "+repr(read("onboarding/codex_example.json"))+"\n"+"""
+use_new_draft = False #@param {type:"boolean"}
+draft_text = input("粘贴单行候选 JSON ") if use_new_draft else saved_draft
+print("新输入" if use_new_draft else "已保存的 Codex 示例")
+try:
+    draft_profile, unresolved = compile_mapping(draft_text, supplement, profiles)
+    print("引用和范围有效，后续还需回放。待核动作", unresolved)
+    print(json.dumps(_map_json(draft_text), ensure_ascii=False, indent=2))
+except ValueError as err:
+    print("引用或范围不符合要求，退回", str(err))
+""")
+md("""
+### 8.2　只跑原有数据能发现错误吗？
+
+下拉选择故障后重跑本格。选择「当前候选」使用上一格的内容。其余选项基于固定样例生成反例，不修改正式映射。旧集 16 条，新集 8 条。两个集合分别评估，任一失败就退回。伪造引用会在回放前被拒绝。
+""")
+code("compact_lines = "+repr(read("onboarding/holdout.txt"))+".splitlines()\n"
+     +"compact_gold = "+repr(read("onboarding/holdout_gold.json"))+"\n"+"""
+mapping_case = "当前候选" #@param ["当前候选", "动作反转", "源目的互换", "伪造引用"]
+
+def review_text(text):
+    return review_mapping(text, supplement, profiles, quality_lines, quality_gold, compact_lines, compact_gold)
+
+def demo_choice(case):
+    example = json.loads(saved_draft)
+    if case == "当前候选":
+        return draft_text
+    if case == "动作反转":
+        example["actions"] = {"allowed": "C21", "denied": "C22"}
+    elif case == "源目的互换":
+        example["fields"].update({"source.ip": "C11", "destination.ip": "C15"})
+    elif case == "伪造引用":
+        example["fields"]["source.ip"] = "C99"
+    return json.dumps(example)
+
+checked = None
+try:
+    checked = review_text(demo_choice(mapping_case))
+except ValueError as err:
+    print("校验失败，退回复核", str(err))
+if checked:
+    print(mapping_case, "｜", checked["decision"], "｜已发布", checked["published"])
+    before, after = checked["compact_before"], checked["checks"]["compact"]["summary"]
+    print("紧凑格式可回放行数", before["ready"], "→", after["ready"], "，共", after["total"], "行")
+    for batch, item in checked["checks"].items():
+        score, alerts = item["fields"], item["alerts"]
+        print(batch, "正确字段", score["correct"], "/", score["total"],
+              "误报", alerts["fp"], "漏报", alerts["fn"])
+        print("差异行", sorted({d["line"] for d in item["differences"]}))
+    if checked["candidate"]:
+        print("送审预览", json.dumps(checked["candidate"][0], ensure_ascii=False, indent=2))
+        print("新数据复核行", checked["checks"]["compact"]["summary"]["review_lines"])
+    assert not checked["published"]
+if not use_new_draft and mapping_case == "当前候选":
+    assert checked and checked["decision"] == "可送审"
+""")
+md("""
+### 8.3　覆盖实验
+
+固定手册、源格式和 H2 待核约束，枚举 5 个字段和 2 个已知动作条款在各自类别内的全部排列，一共 5! × 2! = 240 种。这里测量测试集能否区分错误配置，不调用模型，不使用评分结果自动挑选或发布映射。
+""")
+code("""
+from itertools import permutations
+template = json.loads(saved_draft)
+total = legacy_only = both = 0
+for refs in permutations(template["fields"].values()):
+    for actions in permutations(template["actions"].values()):
+        change = dict(template, fields=dict(zip(template["fields"], refs)),
+                      actions=dict(zip(template["actions"], actions)))
+        result = review_text(json.dumps(change))
+        total += 1
+        legacy_only += result["checks"]["legacy"]["passed"]
+        both += result["decision"] == "可送审"
+print("候选排列", total, "｜仅看旧集可通过", legacy_only, "｜新旧集均通过", both)
+assert (total, legacy_only, both) == (240, 240, 1)
+assert run_quality() == baseline
+""")
+md("""
+## 9　讲给面试官听
+
+第 8 节中，Codex 只负责选择手册依据。程序检查引用、限制新增范围，再用既有格式及紧凑格式独立回放。即使把两个新增动作的意义对调，旧格式的 60 项字段检查仍全部通过。新样本才能暴露这次误报和漏报。这个对照说明了测试覆盖的局限，不能据此推断模型的准确率。
 
 第 7 节中，错误映射让 60 项字段中仅有 2 项出错。告警源数量没有变，但两个预期来源只保住了一个。因此我会同时核对字段、复核分流和告警源集合，再决定是否接受规则变更。
 

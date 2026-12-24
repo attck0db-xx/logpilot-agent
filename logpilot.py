@@ -1,4 +1,4 @@
-"""LogPilot 0.4.0 · 多格式日志解析与离线告警回放。"""
+"""LogPilot 0.5.0 · 多格式日志解析与离线告警回放。"""
 from __future__ import annotations
 
 import argparse
@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from ipaddress import ip_address
 from pathlib import Path
 
-VERSION = "0.4.0"
+VERSION = "0.5.0"
 BASE = {("v1", "deny"): "denied", ("v1", "allow"): "allowed",
         ("v2", "allow"): "allowed"}
 
@@ -201,9 +201,40 @@ def main():
     network.add_argument("--summary", action="store_true", help="只输出行号统计和告警源")
     evaluate = commands.add_parser("evaluate", help="用独立标注集评估字段、冲突和告警")
     evaluate.add_argument("--candidate", type=Path, help="临时替换指定厂商版本的整项映射，不写入配置")
+    commands.add_parser("map-brief", help="为 Codex 准备手册和开发样本摘要")
+    review = commands.add_parser("review-map", help="核对映射引用并回放两组标注数据")
+    review.add_argument("file", help="候选 JSON 文件，传 - 从标准输入读取")
     args = parser.parse_args()
     root = Path(__file__).resolve().parent / "examples"
     try:
+        if args.command in ("map-brief", "review-map"):
+            from mapping_task import MAP_LIMIT, mapping_brief, review_mapping
+
+            sample = root / "onboarding"
+            supplement = (sample / "manual.json").read_text(encoding="utf-8")
+            if args.command == "map-brief":
+                dev = (sample / "dev.txt").read_text(encoding="utf-8").splitlines()
+                print(mapping_brief(supplement, dev))
+                return 0
+
+            from ecs_mapping import load_profiles
+
+            if args.file == "-":
+                raw = sys.stdin.buffer.read(MAP_LIMIT + 1)
+            else:
+                with Path(args.file).open("rb") as stream:
+                    raw = stream.read(MAP_LIMIT + 1)
+            if len(raw) > MAP_LIMIT:
+                raise ValueError("候选超过 8192 字节")
+            report = review_mapping(
+                raw.decode("utf-8"), supplement,
+                load_profiles((root / "vendor_profiles.json").read_text(encoding="utf-8")),
+                (root / "quality.txt").read_text(encoding="utf-8").splitlines(),
+                (root / "quality_gold.json").read_text(encoding="utf-8"),
+                (sample / "holdout.txt").read_text(encoding="utf-8").splitlines(),
+                (sample / "holdout_gold.json").read_text(encoding="utf-8"))
+            print(json.dumps(report, ensure_ascii=False, indent=2))
+            return int(report["decision"] != "可送审")
         if args.command == "evaluate":
             from ecs_mapping import load_profiles
             from quality import evaluate_quality
