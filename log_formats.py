@@ -13,9 +13,9 @@ _LEGACY = re.compile(
     r"(?:<(?P<pri>[0-9]{1,3})>)?(?P<timestamp>[A-Z][a-z]{2} +[0-9]{1,2} "
     r"[0-9]{2}:[0-9]{2}:[0-9]{2}) (?P<hostname>\S+) (?P<body>.+)"
 )
-# 带 PID 的标签边界明确。裸程序名后必须有冒号和空白，避免截断地址与 URL。
+# 允许前导数字，但排除纯数字。裸程序名后须有冒号和空白，避免截断地址与 URL。
 _TAG = re.compile(
-    r"(?P<app_name>[A-Za-z_][\w./-]*)(?:\[(?P<procid>[0-9]+)\]:[ \t]?|:[ \t](?=\s*\S))",
+    r"(?P<app_name>[0-9]*[A-Za-z_][\w./-]*)(?:\[(?P<procid>[0-9]+)\]:[ \t]?|:[ \t](?=\s*\S))",
     re.ASCII,
 )
 _MODERN = re.compile(

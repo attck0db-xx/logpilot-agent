@@ -140,3 +140,38 @@ class LegacyTag(unittest.TestCase):
                 self.assertEqual(row["header"]["procid"], pid)
                 self.assertEqual(row["body"], body)
                 self.assertEqual(row["fields"], fields)
+
+
+class DigitPrefixedTag(unittest.TestCase):
+    def check_record(self, tag, body, app, pid, kind, fields):
+        row = parse_record(PREFIX + tag + body)
+        self.assertEqual(row["format"], "rfc3164")
+        self.assertEqual(row["status"], "ok")
+        self.assertEqual(row["header"].get("app_name"), app)
+        self.assertEqual(row["header"]["procid"], pid)
+        self.assertEqual(row["body"], body)
+        self.assertEqual(row["body_format"], kind)
+        self.assertEqual(row["fields"], fields)
+
+    def test_kv_with_pid(self):
+        self.check_record("3proxy[42]: ", "user=alice action=deny", "3proxy", "42",
+                          "kv", {"user": "alice", "action": "deny"})
+
+    def test_kv_without_pid(self):
+        self.check_record("3proxy: ", "user=alice action=deny", "3proxy", None,
+                          "kv", {"user": "alice", "action": "deny"})
+
+    def test_json_with_pid(self):
+        self.check_record("7agent[8]: ", '{"user":"bob","action":"allow"}', "7agent", "8",
+                          "json", {"user": "bob", "action": "allow"})
+
+    def test_duplicate_key_keeps_header_and_line_number(self):
+        row = parse_record(PREFIX + "3proxy[42]: user=alice user=bob", line_no=4)
+        self.assertEqual(row["status"], "error")
+        self.assertEqual(row["error"], "重复字段 user")
+        self.assertEqual(row["line_no"], 4)
+        self.assertEqual(row["header"]["app_name"], "3proxy")
+        self.assertEqual(row["header"]["procid"], "42")
+        self.assertEqual(row["body_format"], "kv")
+        self.assertEqual(row["body"], "user=alice user=bob")
+        self.assertEqual(row["fields"], {})

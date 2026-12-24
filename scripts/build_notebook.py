@@ -135,6 +135,28 @@ assert [r["body"] for r in syslog_rows] == bodies[:2] + ["session opened"]
 assert syslog_rows[2]["header"]["procid"] == "42"
 """)
 md("""
+### 5.3　程序名可以用数字开头吗？
+
+`3proxy` 和 `7agent` 的数字后有字母，可以识别为程序名。对照前两行检查有无 PID 时的字段。第 4 行的 `user` 重复，程序会报告错误并保留行号。第 5 行只有数字前缀，整段保留为正文。
+""")
+code("""
+tag_samples = [
+    "3proxy[42]: user=alice action=deny",
+    "3proxy: user=alice action=deny",
+    '7agent[8]: {"user":"bob","action":"allow"}',
+    "3proxy[42]: user=alice user=bob",
+    "123: value",
+]
+tag_rows = parse_records([prefix + sample for sample in tag_samples])
+for row in tag_rows:
+    print(row["line_no"], row["header"].get("app_name"), row["header"].get("procid"),
+          row["body_format"], row["error"] or row["fields"])
+assert tag_rows[0]["fields"] == tag_rows[1]["fields"] == {"user": "alice", "action": "deny"}
+assert tag_rows[2]["fields"] == {"user": "bob", "action": "allow"}
+assert tag_rows[3]["error"] == "重复字段 user" and tag_rows[3]["line_no"] == 4
+assert tag_rows[4]["body"] == "123: value"
+""")
+md("""
 ## 6　讲给面试官听
 
 结构解析检查值能否提取，语义校验检查字段代表的业务动作，告警回放检查下游规则是否仍然能找到指定事件。手册没有定义的 inspect 不能靠猜测补全。

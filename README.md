@@ -15,7 +15,7 @@ python3 -m unittest discover -s tests -v
 python3 -m logpilot demo
 ```
 
-0.2.1 保留原有 29 项测试，新增 13 项回归测试。也可以把 [演示笔记本](notebooks/LogPilot_Quickstart.ipynb) 上传到 [Google Colab](https://colab.research.google.com/)，在 CPU 环境全部运行。笔记本包含完整样本和核心逻辑，无需访问私有仓库。
+0.2.1 共 46 项测试，其中 4 项覆盖数字开头的 RFC 3164 程序名。也可以把 [演示笔记本](notebooks/LogPilot_Quickstart.ipynb) 上传到 [Google Colab](https://colab.research.google.com/)，在 CPU 环境全部运行。笔记本包含完整样本和核心逻辑，无需访问私有仓库。
 
 | 方案 | 结构解析 | 动作已赋值 | 标注动作正确 | 预期告警源命中 | 待核行号 |
 | --- | --- | --- | --- | --- | --- |
@@ -102,7 +102,7 @@ status 为 ok 或 error。失败时 error 给出原因，line_no 从 1 开始，
 
 - 输入为 UTF-8 单行记录，批量结果驻留内存。JSON 顶层仅支持对象。KV 使用空白分隔，带空格的值需加引号，重复键报错。
 - CSV 使用逗号、双引号和外部列名，未指定时生成 column_1 等。文件首行也作为数据。无法仅靠标点或匹配的列数确定文本来源。
-- RFC 3164 不推断年份或时区。支持 `sshd[42]:` 等带 PID 的标签。裸程序名后需要冒号、空格或制表符及非空正文，例如 `audit: user=bob`。没有清晰分隔的 `user:alice`、IPv6 地址和 URL 会完整留在正文中。
+- RFC 3164 不推断年份或时区。支持 `sshd[42]:`、`3proxy[42]:` 等带 PID 的标签。程序名可有前导数字，随后须有英文字母或下划线。无 PID 时，程序名后需要冒号、空格或制表符及非空正文，例如 `3proxy: user=alice`。纯数字前缀 `123: value`、`user:alice`、IPv6 地址和 URL 会完整留在正文中。
 - RFC 5424 支持版本 1，结构化数据保留为原文。仅做基础格式检查，未覆盖完整 RFC。未知动作仍按原流程人工复核。
 
 ## GitHub 与 Codex Cloud
