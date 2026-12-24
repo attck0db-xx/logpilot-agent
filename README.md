@@ -1,5 +1,7 @@
 # LogPilot Agent
 
+**[LogPilot Pocket · 单条 Syslog 字段助手](pocket/README.md)**　运行 `python3 scripts/build_pocket.py` 即可生成离线单文件和 Chrome 扩展包。支持本地脱敏、字段勾选、映射字典和正则、Splunk、Grok 提取语句。与下方 Studio 独立运行。
+
 **V1.0 · LogPilot Studio 安全运营工作台**
 
 厂商调整日志格式后，告警总数不变，规则就能上线吗？用 16 条合成日志演示一次回退。动作含义反转后仍有两个告警源，却漏报了 `192.0.2.31`，又误报了 `192.0.2.41`。从字段证据追到告警集合，才能解释为什么要退回候选。
