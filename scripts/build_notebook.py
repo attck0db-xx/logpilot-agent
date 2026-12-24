@@ -1,4 +1,4 @@
-"""Build a self-contained notebook from the CLI core and the four fixtures."""
+"""Build a self-contained notebook from the CLI core, parsers and fixtures."""
 from pathlib import Path
 import json
 
@@ -16,11 +16,11 @@ def code(s): put("code",s)
 
 md("""
 # LogPilot Agent  /  01　解析与告警回放
-**0.1.0 · 个人项目 · CPU · 无 API · 10 条虚构防火墙日志**
+**0.2.1 · 个人项目 · CPU · 无 API · 防火墙回放与多格式合成日志**
 
 为什么每条日志都能正常解析，告警却少了一半？在 Colab 中运行全部单元格，先读第 2 节的结果，再检查第 6 条记录。核心代码和样本已随笔记本打包，不需要访问 GitHub 或安装依赖。
 
-演示范围为一个固定头部和键值正文的 Syslog 子集。当前使用预置候选映射。第 4 节可用 Codex 生成新配置，程序不会自动调用外部模型。
+前四节演示固定 Syslog 子集，第 5 节演示多格式提取。当前使用预置候选映射。第 4 节可用 Codex 生成新配置，程序不会自动调用外部模型。
 """)
 md("## 1　载入核心函数与演示数据\n\n以下代码与仓库中的解析及验收逻辑同步。两版固件的拒绝动作分别写作 deny、block，inspect 缺少手册依据。")
 source=(root/"logpilot.py").read_text(encoding="utf-8")
@@ -63,7 +63,7 @@ for label,m in [('旧配置',BASE),('候选配置',config)]:
 md("""
 ## 4　可选步骤 · 让 Codex 提交自己的映射建议
 
-将下一格输出复制到新对话，保留第一次回答。只传虚构手册和未知枚举，无需完整日志。将最后一个单元格的开关设为 True 再运行，在输入框粘贴单行 JSON。程序对照手册核验后才回放。即便通过，也只给出人工送审建议。
+将下一格输出复制到新对话，保留第一次回答。只传虚构手册和未知枚举，无需完整日志。将下一单元格的开关设为 True 再运行，在输入框粘贴单行 JSON。程序对照手册核验后才回放。即便通过，也只给出人工送审建议。
 """)
 code("print(make_brief(events, manual))")
 code("""
@@ -78,7 +78,86 @@ else:
     print('未输入模型结果，前面的对照使用预置样本。')
 """)
 md("""
-## 5　讲给面试官听
+## 5　识别多格式日志
+
+先看 raw 和 format，再比较 header、body 与 fields。CSV 的列名由调用方提供。最后一组在异常样本后追加一条正常记录，检查错误是否影响后续行。这里仅提取字段，不参与上面的告警判断。
+""")
+code((root/"log_formats.py").read_text(encoding="utf-8"))
+code("mixed = "+repr(read("mixed.txt"))+".splitlines()\n"
+     +"invalid = "+repr(read("invalid.txt"))+".splitlines()\n"
+     +"""
+columns = ["device", "user", "group"]
+records = parse_records(mixed, columns)
+assert all(row["status"] == "ok" for row in records)
+assert records[2]["fields"]["group"] == "杭州,研发"
+print(json.dumps(records, ensure_ascii=False, indent=2))
+recovery = parse_records(invalid + mixed[:1], columns)
+assert [r["line_no"] for r in recovery if r["error"]] == [1, 2, 3, 4, 5]
+assert recovery[-1]["status"] == "ok"
+for row in recovery:
+    print(row["line_no"], row["raw"], row["error"] or row["status"])
+""")
+md("""
+### 5.1　同一列加上引号，判断会改变吗？
+
+先看自动模式。第一行以键名和等号开头，程序按 KV 保留全部值，并在 `warning` 中提示歧义。第二行以引号开头，程序读出三列。确认整批来源为 CSV 后，设置 `mode="csv"`，比较两行的 `fields`。表头仅提供列名和列数。
+""")
+code("vpn = "+repr(read("ambiguous.csv"))+".splitlines()\n"+"""
+automatic = parse_records(vpn, csv_header=columns)
+explicit = parse_records(vpn, csv_header=columns, mode="csv")
+for label, batch in [("自动", automatic), ("指定 CSV", explicit)]:
+    for row in batch:
+        print(label, row["raw"], "→", row["format"], row["fields"], row["warning"] or "")
+assert automatic[0]["format"] == "kv" and automatic[0]["warning"]
+assert explicit[0]["fields"] == explicit[1]["fields"] == {
+    "device": "device=VPN", "user": "alice", "group": "ops"
+}
+""")
+md("""
+### 5.2　哪些记录需要复核？
+
+逗号可以出现在普通文本和 KV 值里。观察 `warning`，检查解析成功时仍需复核的行。再对照 RFC 3164 的三条正文，只有带明确程序标签的那条应拆出进程名。
+""")
+code("""
+plain = parse_record("service started, waiting")
+kv = parse_record("group=dev,ops action=allow")
+print(plain["raw"], plain["status"], plain["warning"])
+print(kv["raw"], kv["fields"])
+assert plain["status"] == "ok" and plain["warning"]
+assert kv["fields"]["group"] == "dev,ops" and not kv["warning"]
+
+prefix = "<34>Oct  7 09:12:00 lab-linux "
+bodies = ["2001:db8::1 connected", "https://lab.example/a", "sshd[42]: session opened"]
+syslog_rows = parse_records([prefix + body for body in bodies])
+for row in syslog_rows:
+    print(row["header"].get("app_name", "无程序标签"), row["body"])
+assert [r["body"] for r in syslog_rows] == bodies[:2] + ["session opened"]
+assert syslog_rows[2]["header"]["procid"] == "42"
+""")
+md("""
+### 5.3　程序名可以用数字开头吗？
+
+`3proxy` 和 `7agent` 的数字后有字母，可以识别为程序名。对照前两行检查有无 PID 时的字段。第 4 行的 `user` 重复，程序会报告错误并保留行号。第 5 行只有数字前缀，整段保留为正文。
+""")
+code("""
+tag_samples = [
+    "3proxy[42]: user=alice action=deny",
+    "3proxy: user=alice action=deny",
+    '7agent[8]: {"user":"bob","action":"allow"}',
+    "3proxy[42]: user=alice user=bob",
+    "123: value",
+]
+tag_rows = parse_records([prefix + sample for sample in tag_samples])
+for row in tag_rows:
+    print(row["line_no"], row["header"].get("app_name"), row["header"].get("procid"),
+          row["body_format"], row["error"] or row["fields"])
+assert tag_rows[0]["fields"] == tag_rows[1]["fields"] == {"user": "alice", "action": "deny"}
+assert tag_rows[2]["fields"] == {"user": "bob", "action": "allow"}
+assert tag_rows[3]["error"] == "重复字段 user" and tag_rows[3]["line_no"] == 4
+assert tag_rows[4]["body"] == "123: value"
+""")
+md("""
+## 6　讲给面试官听
 
 结构解析检查值能否提取，语义校验检查字段代表的业务动作，告警回放检查下游规则是否仍然能找到指定事件。手册没有定义的 inspect 不能靠猜测补全。
 

@@ -1,0 +1,6 @@
+{"device":"EDR","Process.Name":"示例.exe","risk":3,"tags":["演示"]}
+device=firewall src=192.0.2.9 action=deny note="规则 A=1"
+VPN,alice,"杭州,研发"
+<34>Oct  7 09:12:00 lab-linux sshd[42]: session opened
+<134>1 2026-05-01T12:30:00Z lab-waf waf - HTTP [lab@123 id="A B"] {"path":"/示例","status":403}
+<13>May 10 12:00:01 lab-linux audit: user=bob action=login

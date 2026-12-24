@@ -1,4 +1,4 @@
-"""LogPilot 0.1.0 · 单厂商 Syslog 子集与离线告警回放。"""
+"""LogPilot 0.2.1 · 多格式日志解析与离线告警回放。"""
 from __future__ import annotations
 
 import argparse
@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from ipaddress import ip_address
 from pathlib import Path
 
-VERSION = "0.1.0"
+VERSION = "0.2.1"
 BASE = {("v1", "deny"): "denied", ("v1", "allow"): "allowed",
         ("v2", "allow"): "allowed"}
 
@@ -181,8 +181,21 @@ def main():
     commands.add_parser("brief", help="生成交给 Codex 的脱敏任务示例")
     commands.add_parser("check", help="复核候选 JSON，使用固定标注集").add_argument("file", type=Path)
     commands.add_parser("parse", help="解析自备的同格式合成数据，仅用基线规则").add_argument("file", type=Path)
+    auto = commands.add_parser("parse-auto", help="自动识别多格式日志，输出原始字段")
+    auto.add_argument("file", type=Path)
+    auto.add_argument("--format", choices=("auto", "csv"), default="auto",
+                      help="默认逐行识别，csv 将整份文件按 CSV 解析")
+    auto.add_argument("--csv-header", help="逗号分隔的 CSV 列名")
     args = parser.parse_args()
     try:
+        if args.command == "parse-auto":
+            from log_formats import parse_records
+
+            names = args.csv_header.split(",") if args.csv_header is not None else None
+            with args.file.open(encoding="utf-8-sig") as stream:
+                records = parse_records(stream, names, mode=args.format)
+            print(json.dumps(records, ensure_ascii=False, indent=2))
+            return int(any(row["status"] == "error" for row in records))
         if args.command == "parse":
             rows, errors = parse_batch(args.file.read_text(encoding="utf-8").splitlines())
             output = {"events":{n:normalize(r, BASE) for n,r in rows.items()}, "errors":errors,

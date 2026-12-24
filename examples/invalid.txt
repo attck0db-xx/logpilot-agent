@@ -1,0 +1,5 @@
+VPN,alice
+device=firewall action=
+{"device":"EDR",}
+<134>1 2026-05-01T12:30:00 lab-waf waf - HTTP - test
+unclassified event
