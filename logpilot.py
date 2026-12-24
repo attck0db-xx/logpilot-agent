@@ -1,4 +1,4 @@
-"""LogPilot 0.2.1 · 多格式日志解析与离线告警回放。"""
+"""LogPilot 0.3.0 · 多格式日志解析与离线告警回放。"""
 from __future__ import annotations
 
 import argparse
@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from ipaddress import ip_address
 from pathlib import Path
 
-VERSION = "0.2.1"
+VERSION = "0.3.0"
 BASE = {("v1", "deny"): "denied", ("v1", "allow"): "allowed",
         ("v2", "allow"): "allowed"}
 
@@ -87,6 +87,15 @@ def alert_sources(rows):
         if len(q) >= 3:
             hits.add(src)
     return sorted(hits)
+
+
+def network_summary(rows):
+    """仅让字段完整、没有冲突或未知枚举的记录参与原有 60 秒回放。"""
+    ready = [r["ecs"] for r in rows if r["status"] == "ready"]
+    return {"total": len(rows), "ready": len(ready),
+            "review_lines": [r["line_no"] for r in rows if r["status"] == "review"],
+            "error_lines": [r["line_no"] for r in rows if r["status"] == "error"],
+            "alert_sources": alert_sources(ready)}
 
 
 def replay(events, errors, mapping, gold):
@@ -182,27 +191,41 @@ def main():
     commands.add_parser("check", help="复核候选 JSON，使用固定标注集").add_argument("file", type=Path)
     commands.add_parser("parse", help="解析自备的同格式合成数据，仅用基线规则").add_argument("file", type=Path)
     auto = commands.add_parser("parse-auto", help="自动识别多格式日志，输出原始字段")
-    auto.add_argument("file", type=Path)
-    auto.add_argument("--format", choices=("auto", "csv"), default="auto",
-                      help="默认逐行识别，csv 将整份文件按 CSV 解析")
-    auto.add_argument("--csv-header", help="逗号分隔的 CSV 列名")
+    network = commands.add_parser("normalize", help="按厂商及版本归一化网络事件并回放")
+    for cmd in (auto, network):
+        cmd.add_argument("file", type=Path)
+        cmd.add_argument("--format", choices=("auto", "csv"), default="auto",
+                         help="默认逐行识别，csv 将整份文件按 CSV 解析")
+        cmd.add_argument("--csv-header", help="逗号分隔的 CSV 列名")
+    network.add_argument("--vendor", help="指定整批来源，若与日志中的 vendor 不同则转人工")
+    network.add_argument("--summary", action="store_true", help="只输出行号统计和告警源")
     args = parser.parse_args()
+    root = Path(__file__).resolve().parent / "examples"
     try:
-        if args.command == "parse-auto":
+        if args.command in ("parse-auto", "normalize"):
             from log_formats import parse_records
 
             names = args.csv_header.split(",") if args.csv_header is not None else None
             with args.file.open(encoding="utf-8-sig") as stream:
                 records = parse_records(stream, names, mode=args.format)
-            print(json.dumps(records, ensure_ascii=False, indent=2))
-            return int(any(row["status"] == "error" for row in records))
+            if args.command == "parse-auto":
+                print(json.dumps(records, ensure_ascii=False, indent=2))
+                return int(any(row["status"] == "error" for row in records))
+
+            from ecs_mapping import load_profiles, normalize_records
+
+            profiles = load_profiles((root / "vendor_profiles.json").read_text(encoding="utf-8"))
+            rows = normalize_records(records, profiles, vendor=args.vendor)
+            summary = network_summary(rows)
+            output = summary if args.summary else {"summary": summary, "records": rows}
+            print(json.dumps(output, ensure_ascii=False, indent=2))
+            return int(bool(summary["error_lines"]))
         if args.command == "parse":
             rows, errors = parse_batch(args.file.read_text(encoding="utf-8").splitlines())
             output = {"events":{n:normalize(r, BASE) for n,r in rows.items()}, "errors":errors,
                       "review":[n for n,r in rows.items() if key(r) not in BASE]}
             print(json.dumps(output, ensure_ascii=False, indent=2))
             return int(bool(errors))
-        root = Path(__file__).resolve().parent / "examples"
         lines = (root / "firewall.syslog").read_text(encoding="utf-8").splitlines()
         events, errors = parse_batch(lines)
         manual = json.loads((root / "manual.json").read_text(encoding="utf-8"))
