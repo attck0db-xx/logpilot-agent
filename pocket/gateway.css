@@ -1,0 +1,26 @@
+#settings{gap:7px;padding:8px 11px;font-size:13px}
+#settings.configured{background:#e0f5ef;color:#087066;border-color:#acdcd0}
+#connection{overflow:hidden;max-width:165px;white-space:nowrap;text-overflow:ellipsis}
+#settingsPanel{display:grid;gap:13px;grid-template-columns:minmax(0,1fr)}
+#settingsPanel label{display:grid;gap:6px;font-size:13px;font-weight:550;cursor:auto}
+#settingsPanel input,#settingsPanel select{width:100%;height:40px;border-radius:8px;font:13px var(--mono);padding-inline:11px}
+#settingsPanel select{font-family:inherit}
+#settingsPanel input[readonly]{background:#f4f8f9;color:#466171}
+#settingsPanel small{margin-top:-8px;font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+.configGrid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.configGrid label{min-width:0}
+.connectionBar,.configActions,.toSend label{display:flex;align-items:center;gap:9px}
+.connectionBar{justify-content:space-between;color:var(--accent);font-size:13px}
+.connectionBar span{font:12px var(--mono)}
+.configActions{justify-content:flex-end;flex-wrap:wrap}
+.modelNote{overflow-wrap:anywhere;background:#edf8f5;color:#285e5b;border:1px solid #cee9e2;border-radius:10px;padding:12px 15px;font-size:13px}
+#apiMessage{font-size:13px;color:#096d57;overflow-wrap:anywhere}
+#apiMessage.problem{color:#a13328}
+#apiMessage:empty{display:none}
+.toSend{max-height:38vh;overflow:auto;padding-inline:12px;border-radius:10px;border:1px solid var(--line)}
+.toSend label{padding:8px 0;overflow-wrap:anywhere}
+.toSend label+label{border-top:1px solid var(--line)}
+.toSend code{margin-left:auto;font-size:12px;color:var(--muted)}
+.toSend b{font:13px var(--mono)}
+@media(max-width:780px){.local{display:none}.bar{height:auto;min-height:60px;flex-wrap:wrap;padding-block:10px}.bar .tools{gap:10px}.configGrid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:470px){.bar{justify-content:center}.bar .tools{width:100%;justify-content:space-between}.configActions button{flex:1}}

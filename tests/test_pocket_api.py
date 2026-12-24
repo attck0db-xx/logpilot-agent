@@ -1,0 +1,209 @@
+"""No live providers. All network calls use synthetic inputs on loopback."""
+from contextlib import contextmanager
+from http.client import HTTPConnection
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+from pathlib import Path
+import tempfile
+import threading
+import unittest
+from unittest.mock import patch
+from zipfile import ZipFile
+
+import pocket_server as api
+from scripts.build_pocket_ai import build
+
+
+class Provider(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        self.server.calls.append((self.path, self.headers.get("Authorization"), body))
+        status = self.server.status
+        self.send_response(status)
+        if status == 302:
+            self.send_header("Location", "/unexpected")
+        self.end_headers()
+        self.wfile.write(api.encode({"choices": [{"message": {"content": self.server.answer}}]}))
+
+
+@contextmanager
+def serving(server):
+    with server:
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            yield server
+        finally:
+            server.shutdown()
+            thread.join(3)
+
+
+def provider():
+    mock = ThreadingHTTPServer(("127.0.0.1", 0), Provider)
+    mock.calls, mock.status, mock.answer = [], 200, "OK"
+    return mock
+
+
+def config(url, **kwargs):
+    return dict({"provider": "custom", "url": url, "token": "SYNTHETIC_TOKEN_ONLY", "model": "demo-1"}, **kwargs)
+
+
+class Settings(unittest.TestCase):
+    def test_presets(self):
+        for name in ("qwen", "openai", "local"):
+            base = api.PRESETS[name]
+            self.assertEqual(api.profile(config(base, provider=name)).url, base+"/chat/completions")
+        with self.assertRaises(api.Notice):
+            api.profile(config("https://example.org/v1", provider="openai"))
+
+    def test_url_normalization(self):
+        for url in ("https://gateway.example.com", "https://gateway.example.com/v1/",
+                    "https://gateway.example.com/v1/chat/completions/"):
+            self.assertEqual(api.endpoint(url), "https://gateway.example.com/v1/chat/completions")
+        self.assertEqual(api.endpoint("https://gateway.example.net/a/b"), "https://gateway.example.net/a/b/chat/completions")
+
+    def test_reject_dangerous_urls(self):
+        for url in ("http://example.org", "http://127.0.0.1.example.org", "https://a:b@example.org",
+                    "https://example.org/?token=abc", "file:///a", "https://a/../b", "http://127.0.0.1:18765",
+                    "https://x/a\\b", "https://x:99999", "https://x/v1/responses", "https://x/a#b"):
+            with self.subTest(url=url), self.assertRaises(api.Notice):
+                api.endpoint(url)
+
+    def test_token_and_model(self):
+        for args in ({"model": ""}, {"token": "Bearer example"}, {"token": "test\ninto"},
+                     {"token": "", "provider": "qwen"}, {"other": "raw"}):
+            with self.assertRaises(api.Notice):
+                api.profile(config(api.PRESETS["qwen"], **args))
+        self.assertNotIn("SYNTHETIC_TOKEN_ONLY", repr(api.profile(config(api.PRESETS["openai"]))))
+
+    def test_bad_items_rejected_before_transport(self):
+        valid = {"id": 11, "key": "src_ip", "kind": "IP"}
+        bad = [[], [valid, valid], [{**valid, "key": "access_token"}], [{**valid, "key": "sessionID"}],
+               [{**valid, "kind": "192.0.2.23"}], [{**valid, "value": "secret"}],
+               [{**valid, "id": True}], [{**valid, "key": "addr=1.2.3.4"}]]
+        with patch.object(api, "ask") as ask:
+            for items in bad:
+                with self.assertRaises(api.Notice):
+                    api.review(None, items, ["source.ip"])
+            ask.assert_not_called()
+
+    def test_scope_and_expiration(self):
+        pool = api.Sessions()
+        key = pool.store("app", "demo")
+        with self.assertRaises(api.Notice):
+            pool.use("different", key)
+        with patch("pocket_server.time.monotonic", return_value=10**15):
+            pool.clean()
+        self.assertFalse(pool.entries)
+        with self.assertRaises(api.Notice):
+            pool.use("app", key)
+
+    def test_release(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            build(Path(tmp))
+            with ZipFile(Path(tmp, "LogPilot_Pocket_AI.zip")) as z:
+                self.assertIsNone(z.testzip())
+                self.assertEqual(z.read("LogPilot_Pocket_AI.py"), Path(tmp,"LogPilot_Pocket_AI.py").read_bytes())
+                self.assertIn("Chrome/gateway.js", z.namelist())
+                manifest = json.loads(z.read("Chrome/manifest.json"))
+                self.assertEqual(manifest["host_permissions"], ["http://127.0.0.1/*"])
+                self.assertNotIn("SYNTHETIC_TOKEN_ONLY", z.read("LogPilot_Pocket_AI.py").decode())
+
+
+class Relay(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.provider = cls.enterClassContext(serving(provider()))
+        cls.server = cls.enterClassContext(serving(api.server(0)))
+        cls.url = "http://127.0.0.1:"+str(cls.provider.server_port)+"/v1"
+        cls.origin = "http://"+cls.server.host
+
+    def setUp(self):
+        self.provider.calls.clear()
+        self.provider.status = 200
+        self.provider.answer = "OK"
+        self.items = [{"id": 3, "key": "srcip", "kind": "IP"}]
+
+    def request(self, data, code=200, **headers):
+        conn = HTTPConnection(*self.server.server_address, timeout=5)
+        try:
+            conn.request("POST", "/api", api.encode(data), {"Origin": self.origin,
+                         "Content-Type": "application/json", "X-Pocket": "1", **headers})
+            response = conn.getresponse()
+            self.assertEqual(response.status, code)
+            raw = response.read()
+            self.assertNotIn(b"SYNTHETIC_TOKEN_ONLY", raw)
+            return json.loads(raw)
+        finally:
+            conn.close()
+
+    def enable(self, **opts):
+        r = self.request(dict(action="enable", profile=config(self.url, **opts)))
+        self.assertTrue(r["ok"])
+        self.assertFalse(self.provider.calls)
+        return r["sid"]
+
+    def test_host_origin_and_headers(self):
+        self.request({}, 403, Origin="https://example.org")
+        self.request({}, 403, Host="example.org")
+        self.request({}, 415, **{"X-Pocket": "0"})
+        self.request({}, 415, **{"Content-Type": "text/plain"})
+        self.assertFalse(self.provider.calls)
+
+    def test_credential_scoped_and_test_has_no_fields(self):
+        sid = self.enable()
+        self.assertTrue(self.request(dict(action="test", sid=sid))["ok"])
+        path, auth, body = self.provider.calls[0]
+        self.assertEqual(path, "/v1/chat/completions")
+        self.assertEqual(auth, "Bearer SYNTHETIC_TOKEN_ONLY")
+        self.assertEqual(body["messages"], [{"role": "user", "content": "Reply with OK only."}])
+        self.assertNotIn("TOKEN", str(body))
+        self.assertFalse(self.request(dict(action="test", sid=sid, items=self.items))["ok"])
+        self.assertEqual(len(self.provider.calls), 1)
+
+    def test_unauthenticated_local(self):
+        r = self.request(dict(action="test", profile=config(self.url, token="")))
+        self.assertTrue(r["verified"])
+        self.assertIsNone(self.provider.calls[0][1])
+
+    def test_review_fields_only(self):
+        sid = self.enable()
+        self.provider.answer = '[{"id":3,"target":"source.ip"}]'
+        answer = self.request(dict(action="review", sid=sid, items=self.items))
+        self.assertEqual(answer["suggestions"], json.loads(self.provider.answer))
+        self.assertEqual(json.loads(self.provider.calls[0][2]["messages"][1]["content"]), self.items)
+
+    def test_reject_invalid_model_data(self):
+        sid = self.enable()
+        for answer in ("oops", '[{"id":3,"target":"event.type"}]', '[{"id":0,"target":"source.ip"}]',
+                       '[{"id":3,"target":"source.ip","cmd":"demo"}]', '[{"id":3,"id":4,"target":"source.ip"}]'):
+            self.provider.answer = answer
+            self.assertFalse(self.request(dict(action="review", sid=sid, items=self.items))["ok"])
+
+    def test_no_redirect_or_error_body_leak(self):
+        sid = self.enable()
+        self.provider.answer = "SYNTHETIC_TOKEN_ONLY"
+        for code in (302, 401, 403, 404, 429, 500):
+            self.provider.status = code
+            self.assertFalse(self.request(dict(action="test", sid=sid))["ok"])
+        self.assertEqual(len(self.provider.calls), 6)
+
+    def test_extension_session_isolated(self):
+        ext = "chrome-extension://"+"e"*32
+        result = self.request(dict(action="enable", profile=config(self.url)), Origin=ext)
+        sid = result["sid"]
+        self.assertFalse(self.request(dict(action="test", sid=sid))["ok"])
+        self.assertTrue(self.request(dict(action="test", sid=sid), Origin=ext)["ok"])
+
+    def test_forget_invalidates_session(self):
+        sid = self.enable()
+        self.assertTrue(self.request(dict(action="forget", sid=sid))["ok"])
+        self.assertFalse(self.request(dict(action="test", sid=sid))["ok"])
+        self.assertFalse(self.provider.calls)
+
+
+if __name__ == "__main__":
+    unittest.main()

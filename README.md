@@ -1,5 +1,7 @@
 # LogPilot Agent
 
+**[Pocket AI 1.1 · 可配置模型接口](pocket/AI.md)**　运行 `python3 pocket_server.py` 打开本机设置页。支持通义千问、GPT、Ollama 和兼容 Chat Completions 的网关。默认保留本地分析。接口启用后由用户确认发送所选键名和类型。用 `python3 scripts/build_pocket_ai.py` 生成单文件 Python 助手和附 Mac、Windows 启动脚本及 Chrome 扩展的 ZIP。详见 [验收报告](docs/reports/2026-12-24-pocket-ai.md)。
+
 **[LogPilot Pocket · 单条 Syslog 字段助手](pocket/README.md)**　运行 `python3 scripts/build_pocket.py` 即可生成离线单文件和 Chrome 扩展包。支持本地脱敏、字段勾选、映射字典和正则、Splunk、Grok 提取语句。与下方 Studio 独立运行。
 
 **V1.0 · LogPilot Studio 安全运营工作台**
