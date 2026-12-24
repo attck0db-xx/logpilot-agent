@@ -230,3 +230,4 @@ __marimo__/
 draft.json
 private/
 .DS_Store
+logpilot-audit*.jsonl

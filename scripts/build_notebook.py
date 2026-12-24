@@ -15,8 +15,10 @@ def md(s): put("markdown",s)
 def code(s): put("code",s)
 
 md("""
-# LogPilot Agent  /  从手册到可复核的映射
-**0.5.0 · 个人项目 · CPU · 离线复核 · 合成数据**
+# LogPilot Agent  /  候选纠错、审计与独立终验
+**0.6.0 · 个人项目 · CPU · 离线复核 · 合成数据**
+
+**V0.6 快速演示**　运行全部单元格后看第 9 节。用两轮有范围限制的修订，观察字段正确数与误报的变化。切换场景，检查何时应该转人工。默认使用本地明确规则处理两类互换，不自动调用模型。
 
 **V0.5 快速演示**　运行全部单元格后看第 8 节。先看发给 Codex 的任务摘要，再切换 4 种映射情形，最后检查 240 种引用组合。默认使用本次开发中 Codex 起草的固定样例。笔记本不自动联网，也可以粘贴新候选。
 
@@ -398,7 +400,83 @@ assert (total, legacy_only, both) == (240, 240, 1)
 assert run_quality() == baseline
 """)
 md("""
-## 9　讲给面试官听
+## 9　一次只修一类问题
+
+先核对一份故意调换源地址与目的地址、放行与拒绝含义的初稿。旧格式 16 行与第 8 节的紧凑格式 8 行用于开发复核。修订方只能收到手册条款、上一稿、允许修改的目标和汇总计数。新建的 9 行数据只在开发检查通过后用于一次终验，不根据终验结果继续调参。
+
+下面两格加载代码并定义示例。默认离线运行。手动模式可将每轮输出的请求交给 Codex，逐轮粘贴单行 JSON。只提供请求，不要传整份笔记本。
+""")
+repair_source = (root / "revision.py").read_text(encoding="utf-8")
+code(repair_source.split("# 以下代码也用于自包含笔记本", 1)[1].split("# 仅命令行使用", 1)[0])
+code("revision_seed = "+repr(read("revision/seed.json"))+"\n"
+     +"def notebook_final():\n    return ("+repr(read("revision/final.txt"))+".splitlines(),\n            "
+     +repr(read("revision/final_gold.json"))+")\n"+"""
+def notebook_repair(mode, limit):
+    def final_loader():
+        samples, labels = notebook_final()
+        if mode == "模拟终验失败":
+            # 单独的失败对照，只在内存副本中增加一个实际未命中的预期源。
+            altered = json.loads(labels)
+            altered["alerts"].append("192.0.2.232")
+            labels = json.dumps(altered)
+        return samples, labels
+
+    def revision_provider(request):
+        if mode == "重复提交":
+            return json.dumps(request["previous"])
+        if mode == "越权改动":
+            return saved_draft
+        if mode == "手动回复":
+            print(json.dumps(request, ensure_ascii=False))
+            return input("仅提交完整的单行 JSON，留空转人工 ") or None
+        return local_revision(request)
+
+    return repair_mapping(revision_seed, manual=supplement, profiles=profiles,
+                          legacy=(quality_lines, quality_gold), compact=(compact_lines, compact_gold),
+                          dev_lines=dev_lines, revise=revision_provider,
+                          load_final=final_loader, max_retries=limit)
+""")
+md("""
+### 9.1　先看字段，再看告警
+
+只重跑本格即可切换情形。先把修订上限改为 1，观察第一轮后多出的误报。改回 2，观察修复动作含义后的结果。选「越权改动」会尝试在第一轮直接提交包含两类修改的正确答案。即便引用正确，越出本轮范围也会被拒绝。
+
+「模拟终验失败」仅在内存副本中添加一个额外预期来源，用于检查失败后是否停止。默认结果使用原始标注。
+""")
+code("""
+repair_case = "正常纠错" #@param ["正常纠错", "重复提交", "越权改动", "模拟终验失败", "手动回复"]
+retry_limit = 2 #@param {type:"slider", min:0, max:2, step:1}
+repair_report = notebook_repair(repair_case, retry_limit)
+for attempt in repair_report["attempts"]:
+    label = "初稿" if attempt["round"] == 0 else f'修订 {attempt["round"]}'
+    if "checks" not in attempt:
+        print(label, "停止", attempt["status"])
+        continue
+    stats = attempt["checks"]["compact"]
+    print(label, "｜字段正确", stats["correct"], "/", stats["total"],
+          "｜误报", stats["fp"], "漏报", stats["fn"], "｜改动", attempt["changed"] or "无")
+print("终验", repair_report["final"] or "未执行")
+print("结论", repair_report["decision"], "｜停止原因", repair_report["reason"],
+      "｜已发布", repair_report["published"])
+if repair_case == "正常纠错" and retry_limit == 2:
+    assert repair_report["reason"] == "passed"
+    assert [a["checks"]["compact"]["correct"] for a in repair_report["attempts"]] == [18, 30, 36]
+assert not repair_report["published"]
+""")
+md("""
+### 9.2　复盘最后一轮
+
+切换第 9.1 节后可重跑本格。审计信息仅保留经过验证的引用、变更路径与聚合结果。篡改范围、重复提交、预算耗尽或终验失败都不会产生可送审配置。
+""")
+code("""
+print(json.dumps(repair_report["attempts"][-1], ensure_ascii=False, indent=2))
+print("有送审候选", repair_report["candidate"] is not None)
+assert run_quality() == baseline
+""")
+md("""
+## 10　讲给面试官听
+
+第 9 节中，第一轮修正了地址方向，正确字段从 18 项增加到 30 项。这时三条原本被当成拒绝的放行事件归到了同一个源，反而多报了一个告警源。第二轮修复动作含义，误报和漏报才同时消失。因此我会一起检查字段、告警和终验结果，保留修订轨迹，把发布权留给人。
 
 第 8 节中，Codex 只负责选择手册依据。程序检查引用、限制新增范围，再用既有格式及紧凑格式独立回放。即使把两个新增动作的意义对调，旧格式的 60 项字段检查仍全部通过。新样本才能暴露这次误报和漏报。这个对照说明了测试覆盖的局限，不能据此推断模型的准确率。
 
