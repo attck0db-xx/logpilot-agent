@@ -15,7 +15,8 @@
         "演示"
       ]
     },
-    "error": null
+    "error": null,
+    "warning": null
   },
   {
     "line_no": 2,
@@ -31,7 +32,8 @@
       "action": "deny",
       "note": "规则 A=1"
     },
-    "error": null
+    "error": null,
+    "warning": null
   },
   {
     "line_no": 3,
@@ -46,7 +48,8 @@
       "user": "alice",
       "group": "杭州,研发"
     },
-    "error": null
+    "error": null,
+    "warning": null
   },
   {
     "line_no": 4,
@@ -65,7 +68,8 @@
     "fields": {
       "message": "session opened"
     },
-    "error": null
+    "error": null,
+    "warning": null
   },
   {
     "line_no": 5,
@@ -88,7 +92,8 @@
       "path": "/示例",
       "status": 403
     },
-    "error": null
+    "error": null,
+    "warning": null
   },
   {
     "line_no": 6,
@@ -108,6 +113,7 @@
       "user": "bob",
       "action": "login"
     },
-    "error": null
+    "error": null,
+    "warning": null
   }
 ]

@@ -16,7 +16,7 @@ def code(s): put("code",s)
 
 md("""
 # LogPilot Agent  /  01　解析与告警回放
-**0.2.0 · 个人项目 · CPU · 无 API · 防火墙回放与多格式合成日志**
+**0.2.1 · 个人项目 · CPU · 无 API · 防火墙回放与多格式合成日志**
 
 为什么每条日志都能正常解析，告警却少了一半？在 Colab 中运行全部单元格，先读第 2 节的结果，再检查第 6 条记录。核心代码和样本已随笔记本打包，不需要访问 GitHub 或安装依赖。
 
@@ -96,6 +96,43 @@ assert [r["line_no"] for r in recovery if r["error"]] == [1, 2, 3, 4, 5]
 assert recovery[-1]["status"] == "ok"
 for row in recovery:
     print(row["line_no"], row["raw"], row["error"] or row["status"])
+""")
+md("""
+### 5.1　同一列加上引号，判断会改变吗？
+
+先看自动模式。第一行以键名和等号开头，程序按 KV 保留全部值，并在 `warning` 中提示歧义。第二行以引号开头，程序读出三列。确认整批来源为 CSV 后，设置 `mode="csv"`，比较两行的 `fields`。表头仅提供列名和列数。
+""")
+code("vpn = "+repr(read("ambiguous.csv"))+".splitlines()\n"+"""
+automatic = parse_records(vpn, csv_header=columns)
+explicit = parse_records(vpn, csv_header=columns, mode="csv")
+for label, batch in [("自动", automatic), ("指定 CSV", explicit)]:
+    for row in batch:
+        print(label, row["raw"], "→", row["format"], row["fields"], row["warning"] or "")
+assert automatic[0]["format"] == "kv" and automatic[0]["warning"]
+assert explicit[0]["fields"] == explicit[1]["fields"] == {
+    "device": "device=VPN", "user": "alice", "group": "ops"
+}
+""")
+md("""
+### 5.2　哪些记录需要复核？
+
+逗号可以出现在普通文本和 KV 值里。观察 `warning`，检查解析成功时仍需复核的行。再对照 RFC 3164 的三条正文，只有带明确程序标签的那条应拆出进程名。
+""")
+code("""
+plain = parse_record("service started, waiting")
+kv = parse_record("group=dev,ops action=allow")
+print(plain["raw"], plain["status"], plain["warning"])
+print(kv["raw"], kv["fields"])
+assert plain["status"] == "ok" and plain["warning"]
+assert kv["fields"]["group"] == "dev,ops" and not kv["warning"]
+
+prefix = "<34>Oct  7 09:12:00 lab-linux "
+bodies = ["2001:db8::1 connected", "https://lab.example/a", "sshd[42]: session opened"]
+syslog_rows = parse_records([prefix + body for body in bodies])
+for row in syslog_rows:
+    print(row["header"].get("app_name", "无程序标签"), row["body"])
+assert [r["body"] for r in syslog_rows] == bodies[:2] + ["session opened"]
+assert syslog_rows[2]["header"]["procid"] == "42"
 """)
 md("""
 ## 6　讲给面试官听

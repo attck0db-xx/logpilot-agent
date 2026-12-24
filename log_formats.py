@@ -13,7 +13,11 @@ _LEGACY = re.compile(
     r"(?:<(?P<pri>[0-9]{1,3})>)?(?P<timestamp>[A-Z][a-z]{2} +[0-9]{1,2} "
     r"[0-9]{2}:[0-9]{2}:[0-9]{2}) (?P<hostname>\S+) (?P<body>.+)"
 )
-_TAG = re.compile(r"(?P<app_name>[\w./-]+)(?:\[(?P<procid>[0-9]+)\])?: ?")
+# 带 PID 的标签边界明确。裸程序名后必须有冒号和空白，避免截断地址与 URL。
+_TAG = re.compile(
+    r"(?P<app_name>[A-Za-z_][\w./-]*)(?:\[(?P<procid>[0-9]+)\]:[ \t]?|:[ \t](?=\s*\S))",
+    re.ASCII,
+)
 _MODERN = re.compile(
     r"<(?P<pri>[0-9]{1,3})>(?P<version>1) (?P<timestamp>\S+) "
     r"(?P<hostname>\S+) (?P<app_name>\S+) (?P<procid>\S+) (?P<msgid>\S+) "
@@ -118,16 +122,20 @@ def _detect(text, nested=False):
     return "csv" if "," in text else "unknown"
 
 
-def parse_record(line, line_no=1, csv_header=None):
-    """解析一条记录，csv_header 是按列排列的名称序列。"""
+def parse_record(line, line_no=1, csv_header=None, *, mode="auto"):
+    """按行自动识别或强制解析 CSV。csv_header 只指定列名，不切换模式。"""
+    if mode not in ("auto", "csv"):
+        raise ValueError("mode 只支持 auto 或 csv")
     raw = line.rstrip("\r\n")
     text = raw.strip()
-    kind = _detect(text)
+    kind = _detect(text) if mode == "auto" else "csv"
     result = dict(line_no=line_no, raw=raw, format=kind, status="error",
-                  header={}, body=raw, body_format=None, fields={}, error=None)
+                  header={}, body=raw, body_format=None, fields={}, error=None, warning=None)
     try:
+        if not text:
+            raise ValueError("空行")
         if kind == "unknown":
-            raise ValueError("未知格式" if text else "空行")
+            raise ValueError("未知格式")
         if kind in ("rfc3164", "rfc5424"):
             header, body = _syslog(raw.lstrip(), kind)
             result.update(header=header, body=body)
@@ -142,8 +150,14 @@ def parse_record(line, line_no=1, csv_header=None):
             json.dumps(fields, ensure_ascii=False).encode("utf-8")
         elif kind == "kv":
             fields = _kv(text)
+            # 仅顶层单个未加引号的键值对可能同时是 CSV，保留原有 KV 优先级。
+            if (result["format"] == "kv" and len(fields) == 1 and "," in text
+                    and '"' not in text and "'" not in text):
+                result["warning"] = "单个 KV 值含逗号，可能是 CSV。请核对来源，必要时指定 --format csv"
         elif kind == "csv":
             fields = _csv(raw, csv_header)
+            if mode == "auto" and csv_header is None and not re.search(r'(?:^|,)"', raw):
+                result["warning"] = "仅凭逗号识别为 CSV，也可能是普通文本，请人工复核"
         else:
             fields = {"message": result["body"]}
         result.update(status="ok", fields=fields)
@@ -152,6 +166,6 @@ def parse_record(line, line_no=1, csv_header=None):
     return result
 
 
-def parse_records(lines, csv_header=None):
-    """按输入顺序返回结果，空行也占一个行号。"""
-    return [parse_record(line, i, csv_header) for i, line in enumerate(lines, 1)]
+def parse_records(lines, csv_header=None, *, mode="auto"):
+    """按同一模式处理整批输入，空行也占一个行号。"""
+    return [parse_record(line, i, csv_header, mode=mode) for i, line in enumerate(lines, 1)]
