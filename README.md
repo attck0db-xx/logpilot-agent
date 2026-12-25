@@ -6,6 +6,8 @@
 
 ## 启动工作台
 
+首次运行请看 [Studio 开发与使用手册](docs/studio/MANUAL.md)。面试前可按 [三分钟演示卡](docs/studio/DEMO.md) 练习。两份单文件演示可按下文命令生成。
+
 在含 `studio.py` 的目录执行以下命令。Python 3.11+，只使用标准库，无需 GPU、模型密钥、前端构建或公网分享链接。启动后在本机打开 [LogPilot Studio](http://127.0.0.1:8765/)，按 Ctrl+C 停止。端口占用时可以指定 `--port 8766`。
 
 ```bash
