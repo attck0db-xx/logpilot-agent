@@ -1,0 +1,2 @@
+3caa9dbdbb011c26deca1a08efa82d4ec2df3d83b027201b2a86bfaf11971d14  downloads/LogPilot_Pocket_1.4.1.zip
+fcfbdd2ff9940ab1c90f5d92523bbd2c566c49f663b9ab863db1c7cb19518ad9  docs/LogPilot_Pocket_Manual_1.4.1.pdf

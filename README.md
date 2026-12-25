@@ -1,4 +1,21 @@
-# logpilot-agent
+# LogPilot Agent
+
+## LogPilot Pocket 1.4.1 · Syslog 字段助手
+
+贴一条防火墙日志，在本机区分源地址和 NAT 转换地址，核对字段映射，再复制脱敏 JSON、正则、Splunk 或 Grok 提取式。可选的 AI 建议能解释字段、提供告警设计思路，映射变更由你确认。
+
+**[下载完整工具包（ZIP）](https://raw.githubusercontent.com/attck0db-xx/logpilot-agent/main/tools/logpilot-pocket/downloads/LogPilot_Pocket_1.4.1.zip)**　·　[安装与源码](tools/logpilot-pocket/)　·　[在线阅读 PDF](tools/logpilot-pocket/docs/LogPilot_Pocket_Manual_1.4.1.pdf)　·　[文字版手册](tools/logpilot-pocket/docs/MANUAL.md)
+
+**第一次用**　解压完整包，双击 `offline/LogPilot_Pocket.html`，选择「防火墙 · NAT 溯源」。本地体验无需账号、密钥或 Python。要用 AI 建议，请按[安装说明](tools/logpilot-pocket/README.md)加载解压后的 `Chrome/` 文件夹。
+
+[![合成日志示例，左右对照源地址与 NAT 转换地址](tools/logpilot-pocket/preview.png)](tools/logpilot-pocket/)
+
+[Pocket 独立工具包的 MIT 许可](tools/logpilot-pocket/LICENSE) 仅适用于该工具包。仓库内的主项目保留原有授权状态。
+
+---
+
+## LogPilot Agent · 日志回归实验
+
 Syslog parsing, ECS normalization and alert regression testing for security operations.
 
 **0.1.0 · 安全日志接入与告警回归实验**

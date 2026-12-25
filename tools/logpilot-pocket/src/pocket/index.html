@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<title>LogPilot Pocket · Syslog 字段助手</title>
+<link rel="stylesheet" href="pocket.css">
+</head>
+<body>
+<header><div class="wrap bar"><div class="brand">
+<svg viewBox="0 0 42 42" width="37" height="37" aria-hidden="true"><rect width="42" height="42" rx="12" fill="#093e40"/><path fill="#38d6b2" d="M5 18 36 7 16 24Z"/><path fill="#0c9c90" d="M16 24 36 7 19 36Z"/><path fill="#abffe8" d="M19 27 36 7 30 33Z"/></svg>
+LogPilot <span>Pocket</span></div>
+<div class="tools"><span class="local"><i data-icon="shield"></i> 本地处理</span>
+<button class="text" id="help"><i data-icon="help"></i>使用说明</button>
+<button id="wipe"><i data-icon="trash"></i>清空</button></div></div></header>
+<main class="wrap">
+<div class="heading"><div><h1>Syslog 字段助手</h1><p>贴入一条日志，在本机查看事件重点，或先脱敏再核对字段。</p></div>
+<div class="tools"><label for="example">试用样例</label><select id="example"><option value="0">防火墙 · 流量</option><option value="1">主机 · 登录</option><option value="2">WAF · JSON</option><option value="3">设备 · 字段冲突</option><option value="4">VPN · 隧道状态</option><option value="5">防火墙 · NAT 溯源</option><option value="" disabled>自定义输入</option></select></div></div>
+<section class="entry card">
+<div class="half"><div class="row"><h2><span class="step">1</span>原始日志</h2>
+<button class="text" id="load"><i data-icon="file"></i>打开文件</button><input type="file" id="file" hidden accept=".txt,.log,.json,.syslog,.jsonl"></div>
+<textarea id="input" name="syslog" aria-label="原始日志" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" placeholder="粘贴一条 Syslog 或 key=value 日志…"></textarea>
+<div class="row bottom actions"><span id="hint">直接分析会保留原文</span><div class="choices"><button id="direct"><i data-icon="inspect"></i>直接分析</button><button class="primary" id="analyze"><i data-icon="shield"></i>脱敏并分析</button></div></div></div>
+<div class="half safe" id="preview"><div class="row"><h2><i data-icon="shield"></i><span id="viewTitle">脱敏预览</span></h2><button class="text" id="copySafe"><i data-icon="copy"></i>复制脱敏文本</button></div>
+<div id="masked" role="status"></div>
+<div id="highlights" role="status" hidden></div>
+<div class="row bottom"><span id="privacy"></span><b id="format"></b></div></div>
+</section>
+<div id="attention" role="status" hidden></div>
+<div id="work">
+<section class="card fields"><div class="panelTitle row"><h2><span class="step">2</span>字段识别与映射 <span class="count" id="count"></span></h2>
+<button id="ai" class="accent"><i data-icon="stars"></i>AI 建议</button></div>
+<div class="filter row"><div class="toggles" id="filters"><button data-filter="all">全部</button><button data-filter="picked">已选</button><button data-filter="review">待确认</button><button data-filter="issues" id="issues" hidden>提示涉及</button></div>
+<div class="tools"><button id="pick" class="text">选中重点</button><button id="none" class="text">取消全选</button></div></div>
+<div class="listbox"><table><thead><tr><th class="tick"><input type="checkbox" id="check" aria-label="选择显示的字段"></th><th>原始字段</th><th>含义与建议</th><th>目标键名 <span>可编辑</span></th></tr></thead><tbody id="rows"></tbody></table></div>
+<div class="foot" id="reason"></div></section>
+<section class="card results"><div class="panelTitle row"><h2><span class="step">3</span>提取结果</h2><span id="picked"></span></div>
+<div class="toggles" id="tabs"><button data-tab="json">JSON</button><button data-tab="dict">映射表</button><button data-tab="regex">正则</button><button data-tab="splunk">Splunk</button><button data-tab="grok">Grok</button></div>
+<div class="toolbar"><span id="status"></span><button id="copy" class="text"><i data-icon="copy"></i>复制全部</button></div>
+<div id="output"></div>
+<div id="explain"></div>
+<button id="save"><i data-icon="down"></i><span>下载结果</span></button>
+</section></div>
+<footer><span>LogPilot Pocket　/　1.4.1</span><span>无服务端 · 不保存历史 · 分享前请检查自定义键名</span></footer>
+</main>
+<datalist id="names"></datalist>
+<dialog id="modal"><div class="row panelTitle"><h2 id="title"></h2><button id="close" aria-label="关闭"><i data-icon="close"></i></button></div><div id="modalbody"></div></dialog>
+<div id="toast" role="status" hidden></div>
+<script src="engine.js"></script>
+<script src="ui.js"></script>
+</body>
+</html>
