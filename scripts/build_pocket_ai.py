@@ -11,6 +11,7 @@ else:
 
 
 DIRECT_HOSTS = ("https://api.qnaigc.com", "https://dashscope.aliyuncs.com", "https://api.openai.com")
+AI_VERSION = "1.3.1"
 CONNECT = "http://127.0.0.1:18765 " + " ".join(DIRECT_HOSTS)
 
 
@@ -25,11 +26,11 @@ def assets_for(extension):
         .replace(" 本地处理</span>", ' <span id="connection">仅本地</span></span>'
                  '<button id="settings"><i data-icon="stars"></i>模型设置</button>')
         .replace('<script src="ui.js">', '<script src="connector.js"></script>\n<script src="gateway.js"></script>\n<script src="ui.js">')
-        .replace("Pocket　/　1.3", "Pocket AI　/　1.3")
+        .replace("Pocket　/　1.3", "Pocket AI　/　"+AI_VERSION)
         .replace("无服务端 · 不保存历史 · 分享前请检查自定义键名", "日志在本地解析 · API 复核单独确认 · 清空会断开模型"))
     files["ui.js"] = (files["ui.js"]
         .replace("不会自动下载模型、上传日志或调用云端服务。",
-                 "点「模型设置」选择服务商，填入 Key 后获取或手填模型 ID，测试并启用。扩展可直连七牛云、百炼北京和 OpenAI。点「AI 复核」核对本次发送的字段。日志原文和字段值不进入请求。"
+                 "点「模型设置」选择服务商，填入 Key 后获取或手填模型 ID，直接点「本次启用」。扩展可直连七牛云、百炼北京和 OpenAI。点「AI 复核」核对本次发送的字段。日志原文和字段值不进入请求。"
                  "接口测试会发出固定请求，可能计费。键名可能敏感，复核前请先检查。"
                  "清空会同时断开模型。刷新后需重新配置，会话闲置 30 分钟过期。")
         .replace("仅限本机", "本机模式")
@@ -49,7 +50,7 @@ def build(out):
     code = portable()
     (out / "LogPilot_Pocket_AI.py").write_bytes(code)
     manifest = json.loads((UI/"manifest.json").read_text(encoding="utf-8"))
-    manifest.update(name="LogPilot Pocket AI · Syslog 字段助手",
+    manifest.update(name="LogPilot Pocket AI · Syslog 字段助手", version=AI_VERSION,
                     description="直接查看事件重点或先脱敏再分析。可直连七牛云、百炼北京及 OpenAI，支持本机助手。",
                     host_permissions=["http://127.0.0.1/*"],
                     optional_host_permissions=[origin+"/*" for origin in DIRECT_HOSTS])

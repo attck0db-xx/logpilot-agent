@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import dataclass, field
+from email.utils import parsedate_to_datetime
 import http.client
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -36,6 +37,49 @@ SECRET = re.compile(r"password|passwd|passphrase|^pass$|pwd|token|secret|cookie|
 
 class Notice(Exception):
     """Only fixed messages of this type may be displayed to the user."""
+
+
+def retry_seconds(header):
+    value = (header or "").strip()
+    if re.fullmatch(r"[0-9]{1,9}", value):
+        return int(value)
+    if re.fullmatch(r"[A-Za-z]{3}, \d{2} [A-Za-z]{3} \d{4} \d\d:\d\d:\d\d GMT", value):
+        try:
+            return max(0, int(parsedate_to_datetime(value).timestamp()) - int(time.time()))
+        except (ValueError, OverflowError, OSError):
+            pass
+    return None
+
+
+def limit_kind(response):
+    """Only reduced categories cross the local API, never the upstream error text."""
+    try:
+        data = response.read(16385)
+        if len(data) > 16384:
+            return "UNKNOWN"
+        error = json.loads(data, object_pairs_hook=pairs)
+    except (ValueError, RecursionError, OSError, http.client.HTTPException, Notice):
+        return "UNKNOWN"
+    if isinstance(error, dict):
+        error = error.get("error", error)
+    parts = [error.get(k) for k in ("code", "type", "message")] if isinstance(error, dict) else [error]
+    text = re.sub(r"[_-]", " ", " ".join(p for p in parts if isinstance(p, str)))
+    signals = {"RPM": r"\b(?:rpm|requests? per minute)\b|每分钟请求数",
+               "TPM": r"\b(?:tpm|tokens? per minute)\b|每分钟\s*token",
+               "TPD": r"\b(?:tpd|tokens? per day|daily token limit)\b|每日\s*token"}
+    found = [kind for kind, regex in signals.items() if re.search(regex, text, re.I)]
+    if len(found) == 1:
+        return found[0]
+    if not found and re.search(r"insufficient quota|quota (?:exceeded|exhausted)|额度(?:已)?(?:耗尽|用完|不足|用尽)", text, re.I):
+        return "QUOTA"
+    return "UNKNOWN"
+
+
+class RateLimit(Notice):
+    def __init__(self, response):
+        super().__init__("HTTP 429 · 调用受限。请查看服务商请求日志。")
+        self.seconds = retry_seconds(response.getheader("Retry-After"))
+        self.kind = limit_kind(response)
 
 
 def check(condition, message="请求格式错误。"):
@@ -144,13 +188,14 @@ def exchange(config, messages=None):
         status = response.status
         if 300 <= status < 400:
             raise Notice("接口返回重定向，已停止。请直接填写最终 HTTPS 地址。")
+        if status == 429:
+            raise RateLimit(response)
         if status != 200:
             raise Notice({400: "请求不兼容，请核对模型及 Chat Completions 协议。",
                           401: "认证失败，请检查令牌、服务商及地域。",
                           403: "无权限，请检查服务商、地域和模型授权。",
                           404: "网关未提供模型列表，可手动输入模型 ID。" if listing else "接口或模型不存在，请核对 URL 与模型 ID。",
-                          405: "网关不支持此操作，可手动输入模型 ID。",
-                          429: "服务限流或额度不足，请检查用量。"}.get(status, "模型服务请求失败，请检查网关。"))
+                          405: "网关不支持此操作，可手动输入模型 ID。"}.get(status, "模型服务请求失败，请检查网关。"))
         raw = response.read(limit + 1)
         check(len(raw) <= limit, "模型响应过大，已停止。")
         result = json.loads(raw, object_pairs_hook=pairs)
@@ -303,6 +348,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(413, b"{}")
             data = json.loads(self.rfile.read(size).decode(), object_pairs_hook=pairs)
             body = encode({"ok": True, **handle(self.server, origin, data)})
+        except RateLimit as exc:
+            body = encode({"ok": False, "error": str(exc), "status": 429, "kind": exc.kind, "seconds": exc.seconds})
         except Notice as exc:
             body = encode({"ok": False, "error": str(exc)})
         except Exception:

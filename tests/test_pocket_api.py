@@ -33,7 +33,12 @@ class Provider(BaseHTTPRequestHandler):
         self.send_response(status)
         if status == 302:
             self.send_header("Location", "/unexpected")
+        if status == 429 and self.server.retry is not None:
+            self.send_header("Retry-After", self.server.retry)
         self.end_headers()
+        if status == 429:
+            self.wfile.write(api.encode({"error": self.server.answer}))
+            return
         self.wfile.write(api.encode({"choices": [{"message": {"content": self.server.answer}}]}))
 
 
@@ -52,6 +57,7 @@ def serving(server):
 def provider():
     mock = ThreadingHTTPServer(("127.0.0.1", 0), Provider)
     mock.calls, mock.status, mock.answer = [], 200, "OK"
+    mock.retry = None
     mock.catalog = {"data": [{"id": "synthetic-mini"}, {"id": "demo-1"}]}
     return mock
 
@@ -139,6 +145,7 @@ class Relay(unittest.TestCase):
         self.provider.catalog = {"data": [{"id": "synthetic-mini"}, {"id": "demo-1"}]}
         self.provider.status = 200
         self.provider.answer = "OK"
+        self.provider.retry = None
         self.items = [{"id": 3, "key": "srcip", "kind": "IP"}]
 
     def request(self, data, code=200, **headers):
@@ -211,6 +218,39 @@ class Relay(unittest.TestCase):
         sid = result["sid"]
         self.assertFalse(self.request(dict(action="test", sid=sid))["ok"])
         self.assertTrue(self.request(dict(action="test", sid=sid), Origin=ext)["ok"])
+
+    def test_429_categories_are_reduced_and_the_session_survives(self):
+        sid = self.enable()
+        self.provider.status = 429
+        self.provider.retry = "13"
+        for error, kind in [({"message": "UID rate limit reached for TPD (oversea) for UID"}, "TPD"),
+                            ({"type": "RPM"}, "RPM"), ({"message": "tokens per minute"}, "TPM"),
+                            ({"code": "insufficient_quota"}, "QUOTA"), ("TPM or RPM", "UNKNOWN"),
+                            ("untrusted"*4000, "UNKNOWN")]:
+            self.provider.answer = error
+            r = self.request(dict(action="review", sid=sid, items=self.items))
+            self.assertEqual((r["ok"], r["status"], r["kind"], r["seconds"]), (False, 429, kind, 13))
+            self.assertNotIn("UID", str(r))
+            self.assertNotIn("untrusted", str(r))
+        self.assertEqual(len(self.provider.calls), 6)
+        self.provider.status = 200
+        self.provider.answer = "[]"
+        self.assertTrue(self.request(dict(action="review", sid=sid, items=self.items))["ok"])
+
+    def test_retry_after_seconds_and_dates(self):
+        self.assertEqual(api.retry_seconds("0"), 0)
+        self.assertEqual(api.retry_seconds("42"), 42)
+        with patch("pocket_server.time.time", return_value=0):
+            self.assertEqual(api.retry_seconds("Thu, 01 Jan 1970 00:02:00 GMT"), 120)
+        for bad in (None, "private", "-1", "0.3", "Fri, 99 Dec 2026 11:11:00 GMT"):
+            self.assertIsNone(api.retry_seconds(bad))
+
+    def test_429_catalog_does_not_leak_message(self):
+        self.provider.status = 429
+        self.provider.catalog = {"error": {"message": "SYNTHETIC_TOKEN_ONLY RPM"}}
+        r = self.request(dict(action="models", profile=config(self.url)))
+        self.assertEqual((r["status"], r["kind"], r["seconds"]), (429, "RPM", None))
+        self.assertEqual(len(self.provider.calls), 1)
 
     def test_forget_invalidates_session(self):
         sid = self.enable()

@@ -26,9 +26,9 @@ window.fetch=async (url,init)=>{
                      credentials:init.credentials,cache:init.cache});
   if(window.hang)return new Promise((_,reject)=>init.signal.addEventListener("abort",()=>reject(new Error("closed"))));
   if(window.code===0)throw Error("DEMO-KEY-ONLY");
-  const data=window.code!==200?{error:"DEMO-KEY-ONLY"}:init.method==="GET"?{data:window.rows}:
+  const data=window.code!==200?{error:window.reason||"DEMO-KEY-ONLY"}:init.method==="GET"?{data:window.rows}:
     {choices:[{message:{content:window.answer}}]};
-  return new Response(JSON.stringify(data),{status:window.code});
+  return new Response(JSON.stringify(data),{status:window.code,headers:window.retry?{"Retry-After":window.retry}:{}});
 };
 const now=Date.parse("2026-12-25T09:00:00+08:00");
 window.offset=0;
@@ -127,6 +127,11 @@ def check(page,entry):
         expect(see("#apiMessage")).to_contain_text(str(code) if code else "直连失败")
         assert key not in see("#modal").inner_text()
         assert ev("calls.length")==before+1
+        if code==429:
+            expect(see("#apiMessage")).to_contain_text("插件建议等待 60 秒")
+            click("#getModels")
+            assert ev("calls.length")==before+1
+            ev("offset+=61000")
     ev("code=200;offset=14*86400000")
     click("#getModels")
     expect(see("#catalog")).to_be_visible()
@@ -162,7 +167,62 @@ def check(page,entry):
     assert ev("localStorage.length+sessionStorage.length")==0
     assert not errors,errors
     assert all(r.startswith("file:///") for r in requests),requests
+    check_review_limit(page,entry)
+    assert not errors,errors
+    assert all(r.startswith("file:///") for r in requests),requests
     print("PASS: packaged direct UI, simulated permissions and provider, no external requests.")
+
+def check_review_limit(page,entry):
+    """Reproduce a successful connection test followed by a four-field 429."""
+    click,see,ev=page.click,page.locator,page.evaluate
+    page.goto(entry.resolve().as_uri())
+    page.fill("#input","srcip=192.0.2.33 newfield=PRIVATE a_test=1 b_test=2 c_test=3 token=DEMO_SECRET")
+    click("#direct")
+    click("#settings")
+    page.fill("#secret","DEMO-KEY-ONLY")
+    page.fill("#modelId","qiniu/conatus-free")
+    click("#testConnection")
+    expect(see("#apiMessage")).to_contain_text("连接成功")
+    click("#enable")
+    click("#ai")
+    click("#selectNone")
+    for i in (1,2,3,4):
+        page.check(f'[data-send="{i}"]')
+    ev("code=429;reason={message:'UID rate limit reached for RPM DEMO-KEY-ONLY'};retry='17'")
+    click("#submitFields")
+    expect(see("#apiMessage")).to_contain_text("RPM")
+    expect(see("#connection")).to_contain_text("受限")
+    expect(see("#reviewState")).to_contain_text("429")
+    expect(see("#submitFields")).to_be_disabled()
+    assert "服务端建议等待 17 秒" in see("#apiMessage").inner_text()
+    assert not any(t in see("#modal").inner_text() for t in ("已连通","DEMO-KEY-ONLY","PRIVATE"))
+    assert see("#apiMessage a").get_attribute("href")=="https://portal.qiniu.com/ai-inference/request-log"
+    assert ev("calls.length")==2
+    assert len(json.loads(json.loads(ev("calls[1].body"))["messages"][1]["content"]))==4
+    assert page.input_value('[data-name="1"]')==""
+    click("#back")
+    click("#testConnection")
+    expect(see("#apiMessage")).to_contain_text("RPM")
+    assert ev("calls.length")==2
+    click("#close")
+    click("#ai")
+    assert see("[data-send]:checked").count()==4 and not page.is_checked('[data-send="0"]')
+    expect(see("#submitFields")).to_be_disabled()
+    ev("offset+=18000;reason={message:'UID rate limit reached for TPD'};retry=null")
+    expect(see("#submitFields")).to_be_enabled()
+    assert ev("calls.length")==2
+    click("#submitFields")
+    expect(see("#apiMessage")).to_contain_text("每日北京时间 00:00")
+    assert "建议等待" not in see("#apiMessage").inner_text()
+    assert ev("calls.length")==3
+    ev("""code=200;answer='[{"id":1,"target":"rule.id"}]'""")
+    click("#submitFields")
+    expect(see("#apply")).to_be_visible()
+    expect(see("#connection")).to_contain_text("已连通")
+    assert ev("calls.length")==4 and ev("calls[1].body===calls[3].body")
+    assert page.input_value('[data-name="1"]')==""
+    click("#close")
+    click("#wipe")
 
 def main():
     arg=argparse.ArgumentParser()
