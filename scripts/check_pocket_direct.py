@@ -168,6 +168,7 @@ def check(page,entry):
     assert not errors,errors
     assert all(r.startswith("file:///") for r in requests),requests
     check_review_limit(page,entry)
+    check_advice(page,entry)
     assert not errors,errors
     assert all(r.startswith("file:///") for r in requests),requests
     print("PASS: packaged direct UI, simulated permissions and provider, no external requests.")
@@ -223,6 +224,90 @@ def check_review_limit(page,entry):
     assert page.input_value('[data-name="1"]')==""
     click("#close")
     click("#wipe")
+
+def check_advice(page, entry):
+    """Exercise both tasks with synthetic traffic. No Chrome permission or live model is needed."""
+    click, see, ev = page.click, page.locator, page.evaluate
+    page.goto(entry.resolve().as_uri())
+    ev("Object.defineProperty(navigator,'clipboard',{value:{writeText:async x=>window.copied=x}})")
+    page.select_option("#example", "5")
+    expect(see("#coachBar")).to_contain_text("NAT 溯源")
+    expect(see("#highlights")).to_contain_text("对照转换前后地址")
+    expect(see("#highlights")).to_contain_text("198.51.100.7")
+    click("#localGuide")
+    expect(see(".guideHead")).to_contain_text("未调用模型")
+    expect(see(".guideResult")).to_contain_text("source.nat.ip")
+    assert ev("calls.length") == 0
+    click("#close")
+    click("#settings")
+    page.fill("#secret", "DEMO-KEY-ONLY")
+    page.fill("#modelId", "MiniMax-M1")
+    click("#enable")
+    click("#ai")
+    click("#focusFields")
+    assert see("[data-send]:checked").count() == 8
+    assert ev("calls.length") == 0
+    proposals = [
+        {"key": "transip", "target": "source.nat.ip", "reason": "对照出口记录", "check": "先核实转换方向"},
+        {"id": "15", "target": "network.transport", "meaning": "一个错误建议"},
+        {"id": 9, "target": "rule.id", "meaning": "策略编号"},
+    ]
+    ev("v=>answer=v", "<think>INTERNAL_ONLY</think>建议如下\n\x60\x60\x60json\n"
+       + json.dumps({"suggestions": proposals}) + "\n\x60\x60\x60")
+    click("#submitFields")
+    expect(see("#apply")).to_be_disabled()
+    expect(see(".blocked")).to_contain_text("转换端口")
+    expect(see(".guideHead")).to_contain_text("1 项可选用 · 1 项已拦截")
+    expect(see("#modal")).to_contain_text("与当前一致")
+    assert "INTERNAL_ONLY" not in see("#modal").inner_text()
+    assert see("[data-proposal]").count() == 1 and not page.is_checked('[data-proposal="14"]')
+    sent = ev("calls[0].body")
+    meta = json.loads(json.loads(sent)["messages"][1]["content"])
+    assert len(meta) == 8 and all(set(i) == {"id", "key", "kind"} for i in meta)
+    assert all(v not in sent for v in ("192.0.2.25", "198.51.100.7", "52991", "DEMO-KEY-ONLY"))
+    assert not page.input_value('[data-name="14"]')
+    page.set_viewport_size({"width": 390, "height": 780})
+    assert ev("document.querySelector('dialog').scrollWidth<=document.querySelector('dialog').clientWidth")
+    page.check('[data-proposal="14"]')
+    click("#apply")
+    assert page.input_value('[data-name="14"]') == "source.nat.ip"
+    assert not page.input_value('[data-name="15"]')
+    click("#showLast")
+    expect(see(".guideHead")).to_contain_text("0 项可选用")
+    assert ev("calls.length") == 1
+    click("#returnAdvice")
+    click('[data-goal="detect"]')
+    ev("v=>answer=v", "检测目标　策略异常命中\n关联条件　同一 policyid 短时激增，需补充事件时间\n误报排查　排除策略变更")
+    click("#submitFields")
+    expect(see(".noteText")).to_contain_text("需补充事件时间")
+    assert not see("[data-proposal]").count() and not see("#apply").count()
+    assert "误报排查" in json.loads(ev("calls[1].body"))["messages"][0]["content"]
+    click("#copyAdvice")
+    assert "排除策略变更" in ev("copied") and "192.0.2.25" not in ev("copied")
+    click("#otherResult")
+    expect(see("#modal")).to_contain_text("对照出口记录")
+    click("#otherResult")
+    expect(see(".noteText")).to_contain_text("排除策略变更")
+    assert ev("calls.length") == 2
+    click("#returnAdvice")
+    click('[data-goal="map"]')
+    ev("v=>answer=v", "请先检查 \x60transip\x60 的地址方向。")
+    click("#submitFields")
+    expect(see(".noteText")).to_contain_text("请先检查 transip")
+    assert not see("#apply").count()
+    click("#returnAdvice")
+    ev("code=502")
+    click("#submitFields")
+    expect(see("#apiMessage")).to_contain_text("502 · 模型网关")
+    click("#localHelp")
+    expect(see(".guideHead")).to_contain_text("未调用模型")
+    click("#close")
+    assert ev("calls.length") == 4
+    assert page.input_value('[data-name="14"]') == "source.nat.ip"
+    page.select_option("#example", "4")
+    assert not see("#showLast").count()
+    click("#wipe")
+    assert ev("localStorage.length+sessionStorage.length") == 0
 
 def main():
     arg=argparse.ArgumentParser()

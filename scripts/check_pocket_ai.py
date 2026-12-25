@@ -64,9 +64,11 @@ def check(pw, executable, url, upstream):
     assert see("[data-send]").count() == 3
     click("#selectNone")
     page.check('[data-send="1"]')
-    upstream.answer = '[{"id":1,"target":"rule.id"}]'
+    upstream.answer = '<think>INTERNAL_ONLY</think>{"suggestions":[{"id":"1","target":"rule.id","reason":"辅助查找策略"}]}'
     click("#submitFields")
     expect(see("#apply")).to_be_visible()
+    expect(see("#modal")).to_contain_text("辅助查找策略")
+    assert "INTERNAL_ONLY" not in see("#modal").inner_text()
     assert len(upstream.calls)==2
     payload=upstream.calls[-1][2]
     assert json.loads(payload["messages"][1]["content"])==[{"id":1,"key":"newfield","kind":"TEXT"}]

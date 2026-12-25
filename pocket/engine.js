@@ -8,6 +8,7 @@ const Pocket = (() => {
     ["source.port","源端口 · 连接发起端使用的端口。","PORT",1,"srcport sourceport sport spt srcpt 源端口"],
     ["destination.port","目的端口 · 服务接收连接的端口。","PORT",1,"dstport destport destinationport dport dpt dstpt 目的端口"],
     ["source.nat.ip","源地址转换后的 IP，需确认 NAT 方向。","IP",0,"srcnatip translatedsrcip sourceiptranslated natsrcip"],
+    ["source.nat.port","源端口转换后的端口，需核对 NAT 方向。","PORT",0,"srcnatport translatedsrcport"],
     ["destination.nat.ip","目的地址转换后的 IP，需确认 NAT 方向。","IP",0,"dstnatip translateddstip destinationiptranslated natdstip"],
     ["client.ip","客户端 IP · 需核对代理或地址转换的影响。","IP",1,"clientip clientaddr clientaddress cip"],
     ["server.ip","接收请求的服务端地址。","IP",0,"serverip serveraddress serveraddr"],
@@ -16,7 +17,8 @@ const Pocket = (() => {
     ["observer.vendor","生成日志的设备厂商。","",0,"vendor manufacturer devicevendor"],
     ["observer.product","生成日志的产品名称。","",0,"product productname deviceproduct"],
     ["observer.version","设备或产品版本，需核对厂商定义。","",0,"deviceversion firmwareversion productversion"],
-    ["network.transport","传输层协议或协议编号，保留设备原值。","",1,"proto protocol transport netproto ipproto l4proto 协议"],
+    ["network.transport","传输层协议名称。协议号应单独保留。","",1,"proto protocol transport netproto ipproto l4proto 协议"],
+    ["network.iana_number","IP 协议编号。按编号记录，入库时按目标要求转换为关键字。","INT",0,"ipprotocolnumber"],
     ["network.application","网络应用或应用标识。","",0,"app application appname appid"],
     ["network.bytes","网络字节总数，需确认统计方向。","INT",0,"bytes totalbytes bytecount"],
     ["network.direction","流量相对于观察点的方向。","",0,"direction dir flowdirection"],
@@ -72,6 +74,11 @@ const Pocket = (() => {
     remport:"远端端口，不自动判定为源端口。",
     locport:"本端端口，不自动判定为目的端口。",
     vpntunnel:"VPN 隧道名称，可用于关联同一隧道的状态变化。",
+    transip:"可能是转换后的源 IP。请查明厂商、日志类型和 NAT 方向，避免覆盖原始源地址。",
+    trandisp:"可能是 NAT 转换类型。请与转换前后的地址、端口一起核对。",
+    service:"可能是服务对象名。需结合目的端口和协议核对，不能直接当作应用。",
+    policytype:"策略类别，用于区分同编号的不同策略集。",
+    poluuid:"策略的唯一标识候选，需与数字策略编号分开保留。",
     xff:"代理转发的地址链，先核对可信代理。不能直接认定为真实源 IP。",
     xforwardedfor:"代理转发的地址链，不能直接把首个 IP 当作真实客户端。",
     remoteaddr:"当前对端地址，可能是代理或网关。请核对采集位置。",
@@ -121,6 +128,11 @@ const Pocket = (() => {
   function classify(key,kind,value) {
     const k=norm(key);
     if(secret.test(k)) return {why:"疑似凭据或会话标识，已遮盖，默认不提取。",tag:"敏感",lock:true};
+    if(kind==="INT"&&k==="transport")return {why:"数字型 transport 可能是转换后的源端口，先核对设备字段定义。",tag:"待确认"};
+    if(kind==="INT"&&["proto","protocol","ipproto","l4proto","netproto","协议"].includes(k)){
+      if(+value>255)return {why:"数字不在 IP 协议号范围内，请核实厂商编码。",tag:"类型异常",bad:true};
+      return {target:"network.iana_number",why:"可能是 IP 协议号。确认编码后按编号保留，不当作协议名。",tag:"待确认"};
+    }
     if(uncertain.has(k))return {why:uncertain.get(k),tag:"待确认"};
     let c=exact.get(k),near=false;
     if(!c && k.length>=5) {
@@ -196,7 +208,7 @@ const Pocket = (() => {
       rows.push({id,key:shown,alias,kind,shape:types[kind],sample:placeholder,
         target:info.target||"",before:prefix,body,after:suffix,ok,section,
         why:info.why,tag:info.tag,locked:!!info.lock,selected:!!info.pick&&!info.lock,
-        portOK:fits("PORT",kind,v),required:info.need||""});
+        portOK:fits("PORT",kind,v),protocolOK:kind==="INT"&&+v<=255,required:info.need||""});
       masked.push(alias+"="+placeholder);
     }
     // Assemble report-only patterns from fixed header token shapes, never from values.
@@ -331,6 +343,14 @@ const Pocket = (() => {
       if(!r||seen.has(r.id)||facts.length>=8)return;
       seen.add(r.id);facts.push({label,key:r.key,value:value(r)});
     }
+    const translated=key("transip"),port=key("transport");
+    if(!vpn&&/^snat$/i.test(value(key("trandisp")))&&translated?.kind==="IP"&&target("source.ip")){
+      title="源 NAT · 对照转换前后地址";
+      show("转换前源 IP",target("source.ip"));show("转换地址候选",translated);
+      show("转换前源端口",target("source.port"));show("转换端口候选",port?.portOK?port:null);
+      show("目的 IP",target("destination.ip"));show("目的端口",target("destination.port"));
+      show("动作",action);show("策略编号",target("rule.id"));
+    }
     show("动作",action);
     show("级别",target("log.level")||target("event.severity"));
     show("远端 IP",key("remip"));show("本端 IP",key("locip"));
@@ -359,6 +379,7 @@ const Pocket = (() => {
       if(used.has(flat))return "多个来源映射到同名字段，请取消一项或更改目标名。";
       used.add(flat);
       const need=definitions.get(r.target)?.[2];
+      if(r.target==="network.iana_number"&&!r.protocolOK)return "IP 协议号应是 0 至 255 之间的整数。";
       if(need==="PORT"?!r.portOK:need&&need!==r.kind)return "目标类型不匹配，请检查 IP、数字或端口范围。";
     }
     return "";

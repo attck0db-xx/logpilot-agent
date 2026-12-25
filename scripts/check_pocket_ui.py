@@ -38,10 +38,14 @@ def check(pw, chrome, root):
     for url in ((root/"LogPilot_Pocket.html").as_uri(),(root/"extension"/"index.html").as_uri()):
         page.goto(url)
         print('testing',url)
-        for n in range(5):
+        for n in (0,1,2,3,5,4):
             page.select_option('#example',str(n))
             assert page.locator('#rows tr').count()>=6
             if n==3:check('同一目标')
+            if n==5:
+                check('transip')
+                assert page.input_value('[data-name="7"]')=='network.iana_number'
+                assert not page.input_value('[data-name="15"]')
         check("IPsec VPN 隧道已建立")
         assert "timestamp、eventtime" in txt("#attention")
         assert "logver" not in txt("#attention") and "devid" not in txt("#attention")
@@ -151,7 +155,7 @@ def check(pw, chrome, root):
         assert page.evaluate('localStorage.length + sessionStorage.length')==0
         assert not errors,errors
         assert all(r.startswith("file:///") for r in requests),requests
-        print('PASS: 5 samples, 6 widths, both modes, warnings, 5 downloads, clipboard, model stub, no network.')
+        print('PASS: 6 samples, 6 widths, both modes, warnings, 5 downloads, clipboard, model stub, no network.')
     b.close()
 
 if __name__ == "__main__":
