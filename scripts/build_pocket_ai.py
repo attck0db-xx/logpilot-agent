@@ -21,7 +21,7 @@ def assets_for(extension):
         .replace(" 本地处理</span>", ' <span id="connection">仅本地</span></span>'
                  '<button id="settings"><i data-icon="stars"></i>模型设置</button>')
         .replace('<script src="ui.js">', '<script src="gateway.js"></script>\n<script src="ui.js">')
-        .replace("Pocket　/　1.0", "Pocket AI　/　1.1")
+        .replace("Pocket　/　1.2", "Pocket AI　/　1.2")
         .replace("无服务端 · 不保存历史 · 分享前请检查自定义键名", "日志在本地解析 · API 复核单独确认 · 清空会断开模型"))
     files["ui.js"] = (files["ui.js"]
         .replace("不会自动下载模型、上传日志或调用云端服务。",
@@ -45,8 +45,8 @@ def build(out):
     code = portable()
     (out / "LogPilot_Pocket_AI.py").write_bytes(code)
     manifest = json.loads((UI/"manifest.json").read_text(encoding="utf-8"))
-    manifest.update(name="LogPilot Pocket AI · Syslog 字段助手", version="1.1.0",
-                    description="本地脱敏与映射，可通过本机 Python 助手复核选中的字段名和类型。",
+    manifest.update(name="LogPilot Pocket AI · Syslog 字段助手",
+                    description="直接查看事件重点或先脱敏再分析。可通过本机 Python 助手复核选中的字段名和类型。",
                     host_permissions=["http://127.0.0.1/*"])
     csp = manifest["content_security_policy"]
     csp["extension_pages"] = csp["extension_pages"].replace("connect-src 'none'", "connect-src http://127.0.0.1:18765")

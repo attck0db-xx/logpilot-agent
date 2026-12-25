@@ -47,6 +47,27 @@ def check(pw, executable, url, upstream):
     assert not page.input_value("#secret")
     assert key not in page.content()
     click("#close")
+    page.fill("#input", "srcip=192.0.2.23 newfield=LOCAL_MARKER token=HIDDEN_MARKER user=demo")
+    click("#direct")
+    assert "LOCAL_MARKER" in see("#rows").inner_text()
+    assert "HIDDEN_MARKER" not in see("#rows").inner_text()
+    assert len(upstream.calls) == 1
+    click("#ai")
+    assert "LOCAL_MARKER" not in see("#modal").inner_text()
+    assert see("[data-send]").count() == 3
+    click("#selectNone")
+    page.check('[data-send="1"]')
+    upstream.answer = '[{"id":1,"target":"rule.id"}]'
+    click("#submitFields")
+    expect(see("#apply")).to_be_visible()
+    assert len(upstream.calls)==2
+    payload=upstream.calls[-1][2]
+    assert json.loads(payload["messages"][1]["content"])==[{"id":1,"key":"newfield","kind":"TEXT"}]
+    assert all(x not in str(payload) for x in ["192.0.2.23","LOCAL_MARKER","HIDDEN_MARKER",key])
+    page.check('[data-proposal="1"]')
+    click("#apply")
+    click("#analyze")
+    assert page.input_value('[data-name="1"]')=="rule.id" and "LOCAL_MARKER" not in page.content()
     page.fill("#input", "srcip=192.0.2.33 newfield=PRIVATE_EXAMPLE token=PRIVATE_TOKEN user=example-only")
     click("#analyze")
     click("#ai")
@@ -55,7 +76,7 @@ def check(pw, executable, url, upstream):
     click("#selectNone")
     assert page.is_disabled("#submitFields")
     page.check('[data-send="1"]')
-    assert len(upstream.calls) == 1
+    assert len(upstream.calls) == 2
     upstream.answer = '[{"id":1,"target":"rule.id"}]'
     click("#submitFields")
     expect(see("#apply")).to_be_visible()
@@ -74,7 +95,7 @@ def check(pw, executable, url, upstream):
         content = file.value.path().read_text(encoding="utf-8")
         assert key not in content and "PRIVATE_EXAMPLE" not in content
     assert page.evaluate("localStorage.length+sessionStorage.length") == 0
-    assert len(upstream.calls) == 2
+    assert len(upstream.calls) == 3
     for width in (375, 760, 1360):
         page.set_viewport_size({"width": width, "height": 890})
         click("#settings")

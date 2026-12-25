@@ -38,16 +38,57 @@ def check(pw, chrome, root):
     for url in ((root/"LogPilot_Pocket.html").as_uri(),(root/"extension"/"index.html").as_uri()):
         page.goto(url)
         print('testing',url)
-        for n in range(4):
+        for n in range(5):
             page.select_option('#example',str(n))
             assert page.locator('#rows tr').count()>=6
             if n==3:check('同一目标')
+        check("IPsec VPN 隧道已建立")
+        assert "timestamp、eventtime" in txt("#attention")
+        assert "logver" not in txt("#attention") and "devid" not in txt("#attention")
+        tap("#locate")
+        assert page.locator("#rows tr").count()==2
+        tap('[data-filter="all"]')
+        for width in (1440,1100,970,760,390,330):
+            page.set_viewport_size({"width":width,"height":915})
+            assert page.evaluate("document.documentElement.scrollWidth")<=width,width
         page.select_option('#example','0')
         for width in (1440,1100,970,760,390,330):
             page.set_viewport_size({"width":width,"height":915})
             assert page.evaluate("document.documentElement.scrollWidth")<=width,width
         page.set_viewport_size({"width":1290,"height":930})
+        raw='<189>logver=4321 subtype=vpn action=tunnel-up remip=192.0.2.85 user=local-user token=secret-marker msg="<img src=x>"'
+        page.fill("#input",raw)
+        tap("#direct")
+        assert page.input_value("#input")==raw
+        assert "192.0.2.85" in txt("#highlights") and "local-user" in txt("#rows")
+        assert "secret-marker" not in txt("#rows")+txt("#highlights")
+        assert page.locator("img").count()==0
+        page.fill('[aria-label="logver 的目标键名"]','custom.format_version')
+        tap("#copySafe")
+        cp=page.evaluate("window.copied")
+        assert "local-user" not in cp and "192.0.2.85" not in cp and "secret-marker" not in cp
+        for tab in ["json","dict","regex","splunk","grok"]:
+            tap(f'[data-tab="{tab}"]')
+            tap("#copy")
+            value=page.evaluate("window.copied")
+            assert all(x not in value for x in ["4321","local-user","tunnel-up","secret-marker","192.0.2.85"])
+        tap("#analyze")
+        assert page.input_value("#input")=="" and page.locator("#highlights").is_hidden()
+        assert "local-user" not in page.content() and "192.0.2.85" not in page.content()
+        assert page.input_value('[aria-label="logver 的目标键名"]')=="custom.format_version"
+        tap("#direct")
+        assert "重新粘贴" in txt("#toast")
+        page.fill("#input",raw)
+        tap("#direct")
+        page.fill("#input","user=other")
+        assert "local-user" not in page.content() and page.locator("#work").is_hidden()
+        page.locator("#input").press("Control+Enter")
+        assert page.input_value("#input")=="" and "other" not in txt("#rows")
+        page.fill("#input","src=10.0.0.1 src=192.0.2.2 dstport=99999")
+        tap("#direct")
+        assert "src" in txt("#attention") and "dstport" in txt("#attention")
         tap('#wipe')
+        assert not page.input_value("#input") and '99999' not in page.content()
         page.fill('#input','<134>1 2026-12-24T10:00:00Z fw-one filter 345 FLOW - src=192.0.2.41 dst=192.0.2.41 dstport=443 user="user-sentinel" token=credential-sentinel privateKey=hiddenTest newfield=custom-sentinel comment="<img src=x onerror=alert(1)>"')
         tap('#analyze')
         assert page.input_value('#input')==''
@@ -110,7 +151,7 @@ def check(pw, chrome, root):
         assert page.evaluate('localStorage.length + sessionStorage.length')==0
         assert not errors,errors
         assert all(r.startswith("file:///") for r in requests),requests
-        print('PASS: 4 samples, 6 widths, input and file, 5 downloads, redaction, clipboard, model stub, no network.')
+        print('PASS: 5 samples, 6 widths, both modes, warnings, 5 downloads, clipboard, model stub, no network.')
     b.close()
 
 if __name__ == "__main__":

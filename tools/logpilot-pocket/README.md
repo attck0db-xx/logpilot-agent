@@ -2,26 +2,37 @@
 
 在浏览器里贴入一条 Syslog，检查脱敏预览、核对字段含义，复制选定字段的映射表和提取语句。适合新设备接入前的样本分析。无需先启动 Studio。
 
-[三分钟演示与 AI 测试表](demo.md) · [返回 LogPilot Agent](../../README.md) · [验收记录](../../docs/reports/2026-12-24-pocket-toolkit.md)
+[三分钟演示与 AI 测试表](demo.md) · [返回 LogPilot Agent](../../README.md) · [验收记录](../../docs/reports/2026-12-25-pocket-v1.2.md)
 
 ## 选一个版本
 
 | 使用场景 | 安装包 | 启动条件 |
 | --- | --- | --- |
-| 日常排查、离线面试演示 | [LogPilot_Pocket_Chrome.zip](LogPilot_Pocket_Chrome.zip) | v1.0.0，解压后直接加载，无需 Python 或密钥 |
-| 想让千问、GPT、Ollama 或企业网关复核字段 | [LogPilot_Pocket_AI.zip](LogPilot_Pocket_AI.zip) | v1.1.0，解压后加载其中的 `Chrome/`。调用接口还需启动包内的 Python 助手 |
+| 日常排查、离线面试演示 | [LogPilot_Pocket_Chrome.zip](LogPilot_Pocket_Chrome.zip) | v1.2.0，解压后直接加载，无需 Python 或密钥 |
+| 想让千问、GPT、Ollama 或企业网关复核字段 | [LogPilot_Pocket_AI.zip](LogPilot_Pocket_AI.zip) | v1.2.0，解压后加载其中的 `Chrome/`。调用接口还需启动包内的 Python 助手 |
 
 1. 在 GitHub 打开相应 ZIP 文件页，点击下载原始文件。解压后打开 `chrome://extensions/`。
 2. 在允许使用开发者模式的设备上开启该模式，点击「加载已解压的扩展程序」。选中含 `manifest.json` 的文件夹。保留这个解压目录，点击扩展图标打开工具。
 3. **仅使用可配置的模型接口时**，在 AI 包解压根目录运行 `python3 LogPilot_Pocket_AI.py --no-browser`，需要 Python 3.11+。保持终端运行，进入扩展的「模型设置」。不安装扩展也可去掉 `--no-browser` 直接打开本机网页版。详见[设置说明](../../pocket/AI.md)。
 
-## 先看一次冲突
+## 先看一条 VPN 日志
+
+选择「VPN · 隧道状态」。内置样本包含 `subtype=vpn` 和 `action=tunnel-up`，本地规则显示隧道已建立，并列出设备时间和两端 IP。黄色提示指出 `timestamp`、`eventtime` 都建议映射到 `@timestamp`。点「定位字段」只看这两行，确认时间含义和单位后再选。
+
+| 操作 | 当前页面 | 复制与下载 |
+| --- | --- | --- |
+| 直接分析 | 保留完整输入，显示事件重点和字段原值。识别出的凭据不在字段表和重点中重复展示 | JSON 和「复制脱敏文本」使用占位符 |
+| 脱敏并分析 | 清除输入原文与重点。若从直接分析切换，保留已调整的映射 | 继续使用占位符，已清除的原值不能恢复 |
+
+两种模式都无需配置模型。仅当另外启用 API 并确认发送时才会请求模型复核字段。分享屏幕前先脱敏并检查键名。
+
+## 再看一次冲突
 
 选「设备 · 字段冲突」，再点「映射表」。`srcip` 和 `source_ip` 都指向 `source.ip`，但样例中的两个 IP 不同。程序取消了这两行的预选，保留时间、目的 IP 和目的端口。运营人员可以先复制确定的映射，再查厂商说明核对地址角色。
 
 ![离线版实际界面。两个源地址都留待确认，右侧只导出三项映射](preview.png)
 
-- **输入**　单行 Syslog、键值对、扁平 JSON 或部分 SSH 登录消息。截图来自扩展解压页的内置合成样例。粘贴自己的样本后执行分析，输入框会清空。
+- **输入**　单行 Syslog、键值对、扁平 JSON 或部分 SSH 登录消息。上图保留了 1.0 离线版的合成样例，1.2 新增了「直接分析」和「定位字段」。
 - **输出**　脱敏 JSON、映射字典、正则、Splunk SPL1 和 Grok。正则只在当前样本上使用浏览器引擎核对。部署前须在目标系统另行验证。
 - **数据范围**　默认在本机分析。API 复核前可逐项检查原始键名与类型。模型还会收到字段编号、固定任务及可选目标，由人决定是否采用建议。样本值不进入模型请求。键名本身也可能敏感，请遵守所在单位规定。
 
@@ -38,7 +49,7 @@ python3 -m zipfile -t tools/logpilot-pocket/LogPilot_Pocket_AI.zip
 
 | 文件 | 本次归档的 SHA-256 |
 | --- | --- |
-| LogPilot_Pocket_Chrome.zip | `c3f6c9039e4489d9a0093c14c0ee2862c43954b91952c05f9ec91704bb7634e4` |
-| LogPilot_Pocket_AI.zip | `89492b0f6e10fffc87ab0f2aec4d5e6d802e1d41e02343f9164c2f958957b9c4` |
+| LogPilot_Pocket_Chrome.zip | `929c93ba94b51c0b72e34555770a77e9a4800723d91607a61356d914b7d6e06f` |
+| LogPilot_Pocket_AI.zip | `92640a11f7de897583585396eb25566999637d5cbaf252fa7d797300951940f9` |
 
 [离线版详细用法与限制](../../pocket/README.md) · [接口和令牌管理](../../pocket/AI.md)

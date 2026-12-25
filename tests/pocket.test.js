@@ -106,3 +106,62 @@ test("MV3 点击仅打开自身页面，无主机和网页权限",()=>{
   vm.runInNewContext(fs.readFileSync(path.join(base,config.background.service_worker),"utf8"),{chrome});
   click();assert.equal(url,"extension/index.html");
 });
+
+const vpn='<189>logver=1001 timestamp=1798099200 devid="LAB-006" eventtime=1798099200123456789 subtype=vpn level=notice logdesc="IPsec connection status changed" action=tunnel-up remip=192.0.2.40 locip=198.51.100.8 token="test-credential"';
+test("优先级直接衔接首键，提取式可复用且仍排除歧义",()=>{
+  const r=p.analyze(vpn).rows[1];
+  assert.equal(r.key,"logver");
+  assert.ok(r.ok&&!r.locked);
+  const re=new RegExp(p.pattern(r));
+  assert.equal(re.exec("<34>logver=19")[1],"19");
+  assert.equal(re.exec(" <134> logver=21")[1],"21");
+  assert.equal(re.exec("msg=abc>logver=21"),null);
+  assert.equal(p.analyze(vpn+' msg="text logver=19"').rows[1].locked,true);
+  assert.equal(p.analyze('<189>logver= logid=5').rows[1].tag,'缺值');
+});
+test("设备标识和设备 IP 分开，两个时间字段均不自动选取",()=>{
+  const rows=p.analyze(vpn+' devip=192.0.2.60').rows;
+  const get=k=>rows.find(r=>r.key===k);
+  assert.equal(get("devid").tag,"待确认");
+  assert.equal(get("devid").target,"");
+  assert.equal(get("devip").target,"observer.ip");
+  for(const k of ["timestamp","eventtime"]){
+    assert.equal(get(k).conflict,"@timestamp");assert.equal(get(k).selected,false);
+  }
+});
+test("只在直接分析中显示本机值，两种方式的导出完全一致",()=>{
+  const d=p.analyze(vpn,{direct:true}),s=p.analyze(vpn);
+  assert.equal(d.local[1],"1001");assert.equal(d.local.at(-1),null);
+  assert.equal(s.local,undefined);assert.equal(p.highlights(s),null);
+  assert.deepEqual(d.rows,s.rows);assert.equal(d.masked,s.masked);
+  assert.ok(!JSON.stringify(d).includes("test-credential"));
+  for(const mode of ["json","dict","regex","grok","splunk"]){
+    const output=p.outputs(picks(d),mode);
+    assert.equal(output,p.outputs(picks(s),mode));
+    assert.ok(!output.includes("tunnel-up"));
+  }
+});
+test("仅在 VPN 语境和明确动作下解读隧道，保留地址角色",()=>{
+  const view=raw=>p.highlights(p.analyze(raw,{direct:true}));
+  const a=view(vpn);
+  assert.equal(a.title,"IPsec VPN 隧道已建立");
+  assert.ok(a.facts.some(f=>f.label==="远端 IP"&&f.value==="192.0.2.40"));
+  assert.ok(!a.facts.some(f=>f.label==="源 IP"));
+  assert.equal(view(vpn.replace("tunnel-up","tunnel-down")).title,"IPsec VPN 隧道已断开");
+  for(const raw of ['action=tunnel-up','subtype=vpn action=K4','subtype=vpn action=tunnel-up action=tunnel-down']){
+    assert.doesNotMatch(view(raw).title,/已建立|已断开/);
+  }
+});
+test("字段冲突不指定任一源 IP，凭据及嵌入凭据不出现在事件重点",()=>{
+  const a=p.analyze('src=192.0.2.4 srcip=192.0.2.5 user=test msg="cookie=private-marker" password=raw-marker',{direct:true});
+  assert.doesNotMatch(JSON.stringify(p.highlights(a)),/192\.0\.2|marker/);
+  assert.deepEqual(a.local.slice(-2),[null,null]);
+});
+test("SSH 和扁平 JSON 提取事件要点，保留原始动作",()=>{
+  const ssh=p.analyze('Failed password for demo from 192.0.2.88 port 45000 ssh2',{direct:true});
+  assert.equal(p.highlights(ssh).title,"SSH 登录失败");
+  assert.equal(ssh.local[0],"Failed");
+  const web=p.analyze('{"client_ip":"192.0.2.1","status_code":403,"cookie":"test-marker"}',{direct:true});
+  assert.equal(p.highlights(web).title,"HTTP 响应 · 403");
+  assert.ok(!JSON.stringify(web).includes("test-marker"));
+});

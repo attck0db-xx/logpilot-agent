@@ -8,6 +8,7 @@ const icons={
   file:"M4 3h11l5 5v13H4z M14 3v6h6 M8 13h8m-8 4h6",
   copy:"M9 9h12v12H9zM5 15H3V3h12v2",
   stars:"m10 4 2.3 6.5L19 13l-6.7 2.3L10 22l-2.4-6.7L1 13l6.6-2.5z M19 2v6m-3-3h6",
+  inspect:"M10 17a7 7 0 1 0 0-14 7 7 0 1 0 0 14z M15 15l6 6",
   magic:"m3 20 1 1 14-14-2-2L2 19zM13 8l2 2M6 3v6M3 6h6m9 8v6m-3-3h6",
   down:"M12 3v12m-5-5 5 5 5-5 M4 15v5h16v-5",
   close:"M6 6l12 12M6 18 18 6"
@@ -19,18 +20,19 @@ const examples=[
   "<134>1 2026-12-24T09:16:32+08:00 fw-edge-01 filter 764 TRAFFIC - srcip=192.0.2.15 dstip=198.51.100.8 dstport=443 proto=tcp action=deny user=alice policyid=702 session_id=demo-only",
   '<34>Oct 11 22:14:15 srv-auth sshd[318]: Failed password for invalid user demo from 192.0.2.40 port 52201 ssh2',
   '{"client_ip":"203.0.113.12","method":"GET","url":"/portal?query=demo","status_code":403,"rule_id":"DEMO-21","x_forwarded_for":"192.0.2.30, 198.51.100.5","cookie":"demo-session"}',
-  "<134>1 2026-12-24T12:20:21Z fw-v3 filter 312 FLOW - srcip=192.0.2.10 source_ip=192.0.2.99 dstip=198.51.100.2 dstport=22 rule_rc=K4 svc_n=22"
+  "<134>1 2026-12-24T12:20:21Z fw-v3 filter 312 FLOW - srcip=192.0.2.10 source_ip=192.0.2.99 dstip=198.51.100.2 dstport=22 rule_rc=K4 svc_n=22",
+  '<189>logver=1001 timestamp=1798099200 devname="demo-gateway" devid="LAB-001" date=2026-12-24 time=16:00:00 eventtime=1798099200123456789 tz="+0800" type="event" subtype="vpn" level="notice" logdesc="IPsec connection status changed" action="tunnel-up" remip=192.0.2.40 locip=198.51.100.8 vpntunnel="lab-branch"'
 ];
-const help=`<h3>01　只在当前页面处理</h3><p>粘贴单条 Syslog，或打开只含一条记录的 UTF-8 文本。按 Ctrl / ⌘ + Enter 分析。支持常见 RFC 3164、5424 报头，空格、分号或逗号分隔的 key=value，扁平 JSON，以及常见 SSH 登录消息。每条最多 16,384 个字符、96 个字段。</p>
-<h3>02　核对脱敏结果</h3><p>分析后清空自带原文。工具重建字段摘要，所有值换成占位符，同类相同值在本行中共用编号。未识别的自由文本省略，部分自定义键也替换为 FIELD 编号。占位符保留值的相等关系，分享前仍需人工复核。字段表和提取式保留原始键名。</p>
+const help=`<h3>01　只在当前页面处理</h3><p>粘贴单条 Syslog，或打开只含一条记录的 UTF-8 文本。按 Ctrl / ⌘ + Enter 默认脱敏并分析。支持常见 RFC 3164、5424 报头，空格、分号或逗号分隔的 key=value，扁平 JSON，以及常见 SSH 登录消息。每条最多 16,384 个字符、96 个字段。</p>
+<h3>02　选择查看方式</h3><p>「直接分析」保留输入框原文，按本地规则列出事件重点，字段表显示原值。识别到的凭据不在表中重复展示。共享屏幕前请先点「脱敏并分析」，清除原文和重点。导出的 JSON 以及「复制脱敏文本」始终使用占位符。查看黄色提示时，点「定位字段」可只看需要核对的行。</p><p>工具重建字段摘要，所有值换成占位符，同类相同值在本行中共用编号。未识别的自由文本省略，部分自定义键也替换为 FIELD 编号。占位符保留值的相等关系，分享前仍需人工复核。字段表和提取式保留原始键名。</p>
 <h3>03　确认含义与重点</h3><p>内置字段词表、字符近邻分类与类型校验在本机运行。重点字段会预选，近邻推测和无法判断的字段等你确认。点击「AI 复核」可选用已就绪的 Chrome 端侧模型。不会自动下载模型、上传日志或调用云端服务。</p>
 <h3>04　生成提取式</h3><p>选择原始字段，编辑右侧目标键名，再选输出格式。示例正则按原始行的键名、分隔和引号生成。只验证当前输入，未覆盖其他固件、键顺序、引号和转义变化。JSON 仅支持扁平对象，正式处理宜用 JSON 解析器。报头时间保留原值，不推断时区。凭据类字段和歧义字段不提供提取。</p>
 <h3>隐私边界</h3><p>无历史记录。清空页面不会清除系统剪贴板、已下载文件或浏览器其他扩展的记录。请按所在单位的数据政策使用。</p>`;
-let data=null,tab="json",filter="all",last="",timer,model=null,epoch=0;
+let issues=new Set(),data=null,tab="json",filter="all",last="",timer,model=null,epoch=0;
 const all=()=>data?.rows||[];
 const selected=()=>all().filter(r=>r.selected);
 const reviews=r=>["近邻建议","类型异常","待确认","重复","匹配歧义","缺值"].includes(r.tag);
-const visible=()=>all().filter(r=>filter==="all"||(filter==="picked"?r.selected:reviews(r)));
+const visible=()=>all().filter(r=>filter==="all"||(filter==="issues"?issues.has(r.id):filter==="picked"?r.selected:reviews(r)));
 $("names").innerHTML=Pocket.names.map(k=>`<option value="${k}"></option>`).join("");
 function notify(s){
   clearTimeout(timer);$("toast").textContent=s;$("toast").hidden=false;
@@ -58,9 +60,15 @@ function reset(){
   stopModel();data=null;filter="all";tab="json";last="";
   $("work").hidden=true;$("copySafe").disabled=true;
   $("format").hidden=true;$("rows").replaceChildren();$("output").replaceChildren();
-  $("masked").textContent="分析后在这里查看脱敏结果。";
+  issues.clear();$("issues").hidden=true;
+  $("preview").classList.remove("direct");
+  $("viewTitle").textContent="脱敏预览";
+  $("highlights").replaceChildren();$("highlights").hidden=true;
+  $("masked").hidden=false;$("masked").textContent="分析后在这里查看结果。";
+  $("input").classList.remove("reading");
+  $("tabs").querySelector('[data-tab="json"]').textContent="JSON";
   $("privacy").textContent="所有值替换为占位符，未知文本默认隐藏。";
-  $("hint").textContent="单条日志 · 分析后清除原文";
+  $("hint").textContent="直接分析保留原文，脱敏后清除";
   $("example").value="";$("toast").hidden=true;warn();
 }
 $("input").oninput=()=>reset();
@@ -75,44 +83,95 @@ $("file").onchange=async e=>{
     const s=new TextDecoder("utf-8",{fatal:true}).decode(await f.arrayBuffer());
     if(me!==epoch)return;
     if(/[\r\n]/.test(s.trim()))return warn("检测到多行，请只粘贴一条样本。");
-    $("input").value=s.trim();$("hint").textContent="文件已载入，请点击脱敏并分析";
+    $("input").value=s.trim();$("hint").textContent="文件已载入，请选择分析方式";
   }catch{if(epoch===me)warn("文件读取失败，请确认使用 UTF-8 编码。");}
 };
 $("wipe").onclick=()=>{reset();$("input").value="";$("input").focus();notify("已清空本页数据");};
 window.addEventListener("pagehide",()=>{if($("modal").open)$("modal").close();$("input").value="";reset();});
-function analyze(demo=false){
-  const raw=$("input").value;
-  const ex=$("example").value;
+function showWarnings(){
+  const messages=[];
+  const affected=rows=>{
+    rows.forEach(r=>issues.add(r.id));
+    return [...new Set(rows.map(r=>r.key))].join("、");
+  };
+  const flagged=all().filter(r=>["重复","匹配歧义"].includes(r.tag));
+  const bad=all().filter(r=>r.tag==="类型异常");
+  if(flagged.length)messages.push([affected(flagged),"键重复或提取位置不唯一，已停用这些字段的导出。"]);
+  const conflicts=new Set(all().map(r=>r.conflict).filter(Boolean));
+  for(const target of conflicts){
+    const keys=affected(all().filter(r=>r.conflict===target));
+    const tip=target==="@timestamp"?"请核对时间含义、单位和时区，选一个作为事件时间。":"请核对来源后选一项，或改用不同的目标名。";
+    messages.push([keys+" → "+target,"多个字段指向同一目标，已取消预选。"+tip]);
+  }
+  if(bad.length)messages.push([affected(bad),"值与建议类型或范围不符，请核对原文和目标名。"]);
+  if(data.skipped)messages.push(["部分内容未提取","自由文本或结构化标识未纳入字段摘要。"]);
+  if(!messages.length)return;
+  const box=$("attention");box.hidden=false;
+  const count=issues.size;
+  $("issues").hidden=!count;
+  $("issues").textContent="提示涉及 "+count;
+  box.innerHTML='<div class="row"><strong>已解析 '+all().length+' 项 · '+(count?'初始映射有 '+count+' 项需核对':'请检查未识别内容')+'</strong>'+
+    (count?'<button id="locate" class="text">定位字段 ↓</button>':'')+'</div>'+
+    messages.map(([keys,tip])=>'<p><bdi>'+esc(keys)+'</bdi> '+esc(tip)+'</p>').join("");
+  if(count)$("locate").onclick=()=>{
+    $("issues").click();$("issues").focus({preventScroll:true});
+    $("work").scrollIntoView({block:"start"});
+  };
+}
+function showHighlights(){
+  const {title,facts}=Pocket.highlights(data);
+  $("preview").classList.add("direct");
+  $("viewTitle").textContent="事件重点 · 仅本机";
+  $("masked").hidden=true;
+  $("input").classList.add("reading");
+  const box=$("highlights");box.hidden=false;
+  box.innerHTML='<strong>'+esc(title)+'</strong>'+(facts.length?'<dl>'+facts.map(f=>
+    '<div><dt>'+esc(f.label)+'</dt><dd><bdi>'+esc(f.value)+'</bdi><small>'+esc(f.key)+'</small></dd></div>'
+  ).join("")+'</dl>':'<p>没有可直接判定的重点字段，请查看下方字段表。</p>');
+  $("privacy").textContent="本地规则提取 · 复制及 JSON 仍脱敏";
+  $("tabs").querySelector('[data-tab="json"]').textContent="脱敏 JSON";
+}
+function analyze(demo=false,direct=false){
+  const raw=$("input").value,ex=$("example").value;
+  // Editing or loading a sample resets data. For the same direct result,
+  // discard local values but retain the operator's mapping choices.
+  const previous=!demo&&!direct&&data?.local?data:null;
+  if(previous)delete previous.local;
   reset();
-  if(!demo)$("input").value="";
-  try{ data=Pocket.analyze(raw); }
-  catch(e){warn(e instanceof Error&&/[\u4e00-\u9fa5]/.test(e.message)?e.message:"无法识别当前样本，请检查格式。");return;}
+  if(!demo&&!direct)$("input").value="";
+  try{ data=previous||Pocket.analyze(raw,{direct}); }
+  catch(e){warn(e instanceof Error&&/[一-龥]/.test(e.message)?e.message:"无法识别当前样本，请检查格式。");return;}
   if(demo)$("example").value=ex;
-  $("hint").textContent=demo?"合成示例 · 点击原文即可替换":"原文已从输入框清除 · 可继续粘贴";
-  $("masked").innerHTML=data.masked.split(" ").map(item=>{
-    const [k,v]=item.split("=");return "<span>"+esc(k)+"=<b>"+esc(v)+"</b></span>";
-  }).join(" ");
-  $("privacy").textContent=`${all().length} 个值已替换 · 同类相同值共用编号`;
+  $("hint").textContent=direct?"原文可见 · 分享前请先脱敏":demo?"合成示例 · 点击原文即可替换":"原文已清除 · 可继续粘贴";
+  if(direct)showHighlights();
+  else{
+    $("masked").innerHTML=data.masked.split(" ").map(item=>{
+      const [k,v]=item.split("=");return "<span>"+esc(k)+"=<b>"+esc(v)+"</b></span>";
+    }).join(" ");
+    $("privacy").textContent=`${all().length} 个值已替换 · 同类相同值共用编号`;
+  }
   $("format").hidden=false;$("format").textContent=data.format;
   $("copySafe").disabled=false;$("work").hidden=false;
-  const issues=[];
-  if(data.skipped)issues.push("部分自由文本或结构化标识未纳入摘要，未识别内容已隐藏。");
-  if(all().some(r=>!r.ok||r.tag==="重复"))issues.push("部分字段重复或匹配位置不明确，已停止导出这些字段。");
-  if(all().some(r=>r.why.includes("多个字段")))issues.push("多个字段建议映射到同一目标，已取消预选，请核对后再选。");
-  if(all().some(r=>r.tag==="类型异常"))issues.push("有字段的值与建议类型不符，请核实来源。");
-  warn(issues.join(" "));
+  showWarnings();
   render();$("rows").closest(".listbox").scrollTop=0;
 }
 $("input").onfocus=()=>{if($("example").value!=="")$("input").select();};
-$("analyze").onclick=()=>{if(!$("input").value.trim())return $("input").focus();analyze($("example").value!=="");};
+$("analyze").onclick=()=>{if(!$("input").value.trim())return $("input").focus();analyze();};
+$("direct").onclick=()=>{
+  if(!$("input").value.trim()){
+    if(data)notify("脱敏后原文已清除，请重新粘贴再直接分析。");
+    return $("input").focus();
+  }
+  analyze($("example").value!=="",true);
+};
 $("copySafe").onclick=()=>copy(data?.masked);
-function sample(n){$("input").value=examples[n];$("example").value=String(n);analyze(true);}
+function sample(n){$("input").value=examples[n];$("example").value=String(n);analyze(true,n===4);}
 $("example").onchange=e=>{if(e.target.value!=="")sample(Number(e.target.value));};
 function rowHTML(r) {
   const frozen=r.locked?"disabled":"",tone=r.locked?"red":reviews(r)?"amber":["重点","AI 建议"].includes(r.tag)?"":"gray";
   return `<tr class="${r.selected?"chosen":""}"><td class="tick">
     <input type="checkbox" data-select="${r.id}" aria-label="选择 ${esc(r.key)}" ${frozen} ${r.selected?"checked":""}></td>
-    <td><span class="key">${esc(r.key)}</span><span class="value">${esc(r.sample)}</span></td>
+    <td><span class="key">${esc(r.key)}</span><bdi class="value">${esc(data.local?(data.local[r.id]??"已隐藏")||"（空）":r.sample)}</bdi></td>
     <td><span class="tag ${tone}">${r.tag}</span><div class="why">${esc(r.why)}</div></td>
     <td><input type="text" autocomplete="off" maxlength="80" list="names" spellcheck="false" data-name="${r.id}" aria-label="${esc(r.key)} 的目标键名" value="${esc(r.target)}" placeholder="${frozen?"不导出":"选择或自定义"}" ${frozen}></td></tr>`;
 }
@@ -167,7 +226,7 @@ $("rows").oninput=e=>{
   const tr=e.target.closest("tr");tr.classList.add("chosen");tr.querySelector("[type=checkbox]").checked=true;
   output();
 };
-$("filters").onclick=e=>{if(e.target.dataset.filter){filter=e.target.dataset.filter;render();}};
+$("filters").onclick=e=>{if(e.target.dataset.filter){filter=e.target.dataset.filter;render();$("rows").closest(".listbox").scrollTop=0;}};
 $("tabs").onclick=e=>{if(e.target.dataset.tab){tab=e.target.dataset.tab;output();}};
 $("check").onchange=e=>{visible().forEach(r=>r.selected=!r.locked&&e.target.checked);render();};
 $("pick").onclick=()=>{all().forEach(r=>r.selected=r.defaultPick&&!r.locked);render();};
