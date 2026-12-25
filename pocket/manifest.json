@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "LogPilot Pocket · Syslog 字段助手",
-  "description": "本地脱敏、字段建议、标准化映射与提取语句。打开独立标签页，不读取当前网页。",
-  "version": "1.0.0",
+  "description": "直接查看事件重点或先脱敏再分析。支持本地字段映射与提取语句，不读取当前网页。",
+  "version": "1.2.0",
   "action": {"default_title": "打开 LogPilot Pocket"},
   "background": {"service_worker": "launch.js"},
   "icons": {"16":"icon16.png","48":"icon48.png","128":"icon128.png"},

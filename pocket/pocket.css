@@ -104,3 +104,32 @@ dialog .panelTitle{border-bottom:1px solid var(--line);position:sticky;top:0;bac
 @media(max-width:1090px){#work{grid-template-columns:minmax(0,1.45fr) 365px;gap:12px}.wrap{width:96%}.panelTitle{padding-inline:14px}.filter{padding-inline:14px}td:last-child,th:last-child{padding-right:10px}.tick{width:34px;padding-left:12px}.key{font-size:12px}}
 @media(max-width:940px){#work{grid-template-columns:1fr}.entry{grid-template-columns:1fr}.safe{border:0;border-top:1px solid #d3eae6}.wrap{width:93%}.half{padding:14px 16px;gap:9px}#masked{height:auto;min-height:65px;max-height:205px}#output{max-height:500px}#tabs button{padding:8px 6px}}
 @media(max-width:620px){.brand{font-size:18px;gap:6px}.brand span{font-size:16px}.brand svg{width:30px;height:30px}.bar{height:56px}.local,#help i{display:none}.tools{gap:9px}.heading{flex-wrap:wrap;padding:15px 0}.heading h1{font-size:23px}.heading p{font-size:12px}.heading select{padding-block:5px}h2{font-size:15px}.step{width:22px;height:22px}.listbox{max-height:485px}table,tbody{display:block}thead{display:none}tr{display:grid;grid-template-columns:26px 1fr minmax(110px,48%);border-top:1px solid var(--line);padding:9px 13px;row-gap:4px;align-items:center}td,td:last-child,.tick{display:block;width:100%;border:0;padding:0}td:nth-child(3){grid-area:2/2/3/4}td:last-child{grid-area:1/3/2/4}.why{display:inline;margin-left:5px}.tag{margin-bottom:0}#tabs,#output{margin-inline:12px}#tabs button{padding:6px 2px}#wipe{font-size:12px;padding:7px}#wipe i{display:none}.filter .tools{gap:8px}.filter button{padding:5px 8px}.half>.row:first-child{flex-wrap:wrap}.bottom{flex-wrap:wrap}.half textarea{font-size:12px}.toolbar,#explain{padding-inline:13px}.tick input{width:17px;height:17px}.panelTitle{min-height:58px;padding-top:12px}}
+
+/* Direct analysis is a local viewing mode. Exports always use the masked samples. */
+.actions{flex-wrap:wrap}
+.choices{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}
+#direct{color:var(--accent);border-color:#a4cfc7;padding:10px 16px}
+#input.reading{flex:1;min-height:185px}
+#preview.direct{background:#f0f6fb;border-color:#dbe7f2}
+.direct #format{background:#daebf9;color:#28557b}
+.direct h2,.direct h2 i svg{color:#295779}
+#highlights{overflow-wrap:anywhere}
+#highlights strong{display:block;font-size:19px;line-height:1.4;max-height:82px;overflow:auto}
+#highlights dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 22px;margin:10px 0 0;max-height:234px;overflow:auto}
+#highlights dl>div{border-top:1px solid #d6e3ed;padding-top:6px}
+#highlights dt{font-size:12px;color:#536e84}
+#highlights dd{margin:2px 0 0;font:600 13px/1.55 var(--mono);max-height:88px;overflow:auto}
+#highlights small{margin-left:8px;color:#647d8c;font:11px var(--mono)}
+#highlights p{margin-top:9px}
+#attention p{overflow-wrap:anywhere;margin:4px 0}
+#attention bdi{font:600 13px var(--mono);margin-right:7px}
+#locate{color:#814805}
+#filters{flex-wrap:wrap}
+.value{max-height:96px;overflow:auto}
+@media(max-width:620px){
+  .choices{width:100%;gap:6px}
+  .choices button,#direct{flex:1;padding-inline:6px;font-size:12px;gap:4px}
+  #highlights dl{gap:8px 12px}
+  #highlights small{display:block;margin:1px 0 0}
+  #attention .row{flex-wrap:wrap}
+}

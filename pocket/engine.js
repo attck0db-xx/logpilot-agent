@@ -1,4 +1,4 @@
-/* LogPilot Pocket: no network or persistent storage. Values live only in analyze(). */
+/* No I/O. Only an explicit direct view gets local values, separate from export rows. */
 "use strict";
 const Pocket = (() => {
   // Target, explanation, preferred shape, recommended by default, labelled examples.
@@ -61,6 +61,17 @@ const Pocket = (() => {
   const definitions = new Map(catalog.map(c=>[c[0],c]));
   // Uncertain names carry an explanation but never receive an automatic verdict.
   const uncertain = new Map(Object.entries({
+    logver:"日志格式版本，核对字段定义时请一并查看。",
+    devid:"设备标识。请核实标识类型，不自动映射成设备 IP。",
+    vd:"虚拟域或设备上下文，需核对厂商定义。",
+    subtype:"事件子类型，结合 type 和动作判断。",
+    logdesc:"事件描述，结合原始动作和状态查看。",
+    tz:"设备的时区或偏移量，结合日期和时间核对。",
+    remip:"远端 IP。隧道远端不一定是业务流量的源地址。",
+    locip:"本端 IP。需结合隧道方向判断业务地址。",
+    remport:"远端端口，不自动判定为源端口。",
+    locport:"本端端口，不自动判定为目的端口。",
+    vpntunnel:"VPN 隧道名称，可用于关联同一隧道的状态变化。",
     xff:"代理转发的地址链，先核对可信代理。不能直接认定为真实源 IP。",
     xforwardedfor:"代理转发的地址链，不能直接把首个 IP 当作真实客户端。",
     remoteaddr:"当前对端地址，可能是代理或网关。请核对采集位置。",
@@ -141,10 +152,15 @@ const Pocket = (() => {
   const jbare=String.raw`(?:-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null)`;
   const jsPair=new RegExp(`"(${keyShape})"\\s*:\\s*(?:"(${DQ})"|(${jbare}))`,"y");
   const names=Array.from(definitions.keys());
-  function analyze(raw) {
+  // The first KV may follow the Syslog priority without whitespace, e.g. <189>logver=...
+  // Only a real priority at the beginning is a boundary. Keep subsequent matches
+  // so duplicate / embedded keys still fail the single-capture check.
+  const kvBoundary=String.raw`(?:^\s*<\d{1,3}>|^|[\s,;])`;
+  function analyze(raw,{direct=false}={}) {
     raw=raw.trim();
     if(!raw || raw.length>16384 || /[\n\r\u2028\u2029\x00]/.test(raw))throw Error("请粘贴单条 Syslog，每次一行，最多 16,384 个字符。");
     let pos=0,format="",rows=[],masked=[],seq=new Map(),extras=0,skipped=false;
+    const local=direct?[]:null;
     function token(k,v) {
       if(!seq.has(k))seq.set(k,new Map());
       const ids=seq.get(k);
@@ -161,6 +177,11 @@ const Pocket = (() => {
         info.pick=false;info.tag="待确认";
       }
       const placeholder=token(info.lock?"凭据":(head&&key==="timestamp"?"时间":types[kind]),v);
+      if(local){
+        // Never duplicate recognized credentials or embedded credentials into the view.
+        const hidden=info.lock || /(?:password|passwd|pwd|token|cookie|secret|api[-_]?key|authorization|密码|令牌)\s*["']?\s*[:=]|\bbearer\s+|:\/\/[^/\s]+:[^/\s]+@/i.test(v);
+        local.push(hidden ? null : v);
+      }
       const shown=head?"syslog."+key:key;
       // Only a single, correctly located capture is eligible for export.
       const pattern=prefix+"("+body+")"+suffix;
@@ -243,7 +264,7 @@ const Pocket = (() => {
         const empty=new RegExp(`^(${keyShape})\\s*=(?=\\s+${keyShape}\\s*=|\\s*$|[,;])`).exec(raw.slice(pos));
         if(empty){
           const k=empty[1];pos+=empty[0].length;
-          add(k,"",`(?:^|[\\s,;])${quoteKey(k)}\\s*=`,"","",pos,"kv");
+          add(k,"",kvBoundary+quoteKey(k)+"\\s*=","","",pos,"kv");
           const f=rows.at(-1);
           f.locked=true;f.ok=false;f.tag="缺值";f.why="原字段为空，不生成提取式。";
           continue;
@@ -262,7 +283,7 @@ const Pocket = (() => {
       const key=m[1],dq=m[2]!==undefined,sq=!json&&m[3]!==undefined;
       const val=m[2]??m[3]??m[4];
       const quote=dq?'"':sq?"'":"";
-      const before=json?`"${quoteKey(key)}"\\s*:\\s*`:`(?:^|[\\s,;])${quoteKey(key)}\\s*=\\s*`;
+      const before=json?`"${quoteKey(key)}"\\s*:\\s*`:kvBoundary+quoteKey(key)+"\\s*=\\s*";
       pos=parser.lastIndex;
       add(key,val,before+quote,dq?DQ:sq?SQ:json?jbare:bare,quote,pos-val.length-quote.length,json?"json":"kv");
     }
@@ -275,12 +296,59 @@ const Pocket = (() => {
     for(const r of rows)counts.set(r.key,(counts.get(r.key)||0)+1);
     for(const r of rows){
       if(counts.get(r.key)>1){r.selected=false;r.locked=true;r.tag="重复";r.why="同一个键多次出现。未自动选择其中任何一个值。";}
-      if(r.selected&&rows.some(o=>o.id!==r.id&&o.target===r.target&&!o.locked)){
-        r.selected=false;r.tag="待确认";r.why+=" 多个字段指向同一目标，请确认来源。";
+    }
+    const conflicts=new Set(rows.filter(r=>r.selected&&rows.some(o=>
+      o.id!==r.id&&o.target===r.target&&!o.locked)).map(r=>r.target));
+    for(const r of rows){
+      if(!r.locked&&conflicts.has(r.target)){
+        r.conflict=r.target;r.selected=false;r.tag="待确认";r.why+=" 多个字段指向同一目标，请确认来源。";
       }
       r.defaultTarget=r.target;r.defaultPick=r.selected;
     }
-    return {rows,format:[format,bodyKind].filter(Boolean).join(" · "),masked:masked.join(" "),skipped};
+    const result={rows,format:[format,bodyKind].filter(Boolean).join(" · "),masked:masked.join(" "),skipped};
+    if(local)result.local=local;
+    return result;
+  }
+  // A short evidence view, independent of the user's proposed mapping and AI.
+  function highlights({rows,local,format}){
+    if(!local)return null;
+    const usable=rows.filter(r=>!r.locked&&r.ok&&local[r.id]!=null&&r.tag!=="类型异常");
+    const key=k=>usable.find(r=>norm(r.key)===k);
+    const value=r=>r?local[r.id]:"";
+    const target=name=>usable.find(r=>r.defaultTarget===name&&!r.conflict&&r.tag!=="近邻建议");
+    const action=target("event.action"), subtype=key("subtype"), description=key("logdesc")||key("msg");
+    const vpn=/^vpn$/i.test(value(subtype))||/\b(?:IPsec|VPN)\b/i.test(value(description));
+    const verb=value(action).toLowerCase();
+    let title="事件字段";
+    if(vpn){
+      const label=/\bIPsec\b/i.test(value(description))?"IPsec VPN":"VPN";
+      title=label+(verb==="tunnel-up"?" 隧道已建立":verb==="tunnel-down"?" 隧道已断开":" 事件");
+    }else if(format.includes("SSH"))title=verb==="failed"?"SSH 登录失败":verb==="accepted"?"SSH 登录成功":"SSH 登录";
+    else if(verb)title="设备动作 · "+value(action);
+    else if(target("http.response.status_code"))title="HTTP 响应 · "+value(target("http.response.status_code"));
+    const facts=[],seen=new Set();
+    function show(label,r){
+      if(!r||seen.has(r.id)||facts.length>=8)return;
+      seen.add(r.id);facts.push({label,key:r.key,value:value(r)});
+    }
+    show("动作",action);
+    show("级别",target("log.level")||target("event.severity"));
+    show("远端 IP",key("remip"));show("本端 IP",key("locip"));
+    show("源 IP",target("source.ip"));show("目的 IP",target("destination.ip"));
+    show("客户端",target("client.ip"));show("目的端口",target("destination.port"));
+    show("设备",target("observer.name")||key("sysloghostname"));
+    show("隧道",key("vpntunnel"));show("用户",target("user.name"));
+    const date=key("date"),time=key("time"),zone=key("tz");
+    if(date&&time&&facts.length<8){
+      const parts=[date,time,zone].filter(Boolean);
+      parts.forEach(r=>seen.add(r.id));
+      facts.push({label:"设备时间",key:parts.map(r=>r.key).join(" + "),value:parts.map(value).join(" ")});
+    }else show("时间",target("@timestamp")||date||time);
+    show("事件描述",description);
+    show("状态码",target("http.response.status_code"));show("方法",target("http.request.method"));
+    show("协议",target("network.transport"));show("规则",target("rule.id"));show("事件编号",target("event.code"));
+    if(!facts.length)for(const r of usable.filter(r=>r.section!=="header"&&!r.conflict))show(r.key,r);
+    return {title,facts};
   }
   function error(rows) {
     const used=new Set();
@@ -309,6 +377,6 @@ const Pocket = (() => {
     }
     return rows.map(r=>style==="splunk"?pattern(r,style):"# "+r.key+" → "+r.target+"\n"+pattern(r,style)).join("\n");
   }
-  return {analyze,pattern,outputs,error,names,flatName,definitions};
+  return {analyze,highlights,pattern,outputs,error,names,flatName,definitions};
 })();
 if(typeof module!=="undefined")module.exports=Pocket;

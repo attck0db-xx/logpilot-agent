@@ -4,7 +4,7 @@
 
 | 想做什么 | 从这里开始 |
 | --- | --- |
-| 装上 Chrome 插件，尝试脱敏、字段映射与提取 | [Pocket 工具包 · 离线版及可选 AI 版](tools/logpilot-pocket/) |
+| 装上 Chrome 插件，直接看事件重点，或先脱敏再分析 | [Pocket 1.2 工具包 · 离线版及可选 AI 版](tools/logpilot-pocket/) |
 | 看一次字段冲突和一次告警回退 | [三分钟演示与 AI 测试记录表](tools/logpilot-pocket/demo.md) |
 | 本地运行或修改插件 | [离线版源码与构建](pocket/README.md) · [模型设置与数据边界](pocket/AI.md) · [接口验收](docs/reports/2026-12-24-pocket-ai.md) |
 
