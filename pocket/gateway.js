@@ -6,15 +6,61 @@ function PocketGateway({$,esc,dialog,notify,aiInputs,showSuggestions,all}){
   const targets=Pocket.names.filter(n=>!n.startsWith("log.syslog."));
   const localReview=$("ai").onclick, label=$("connection");
   const TTL=30*60*1000;
-  let live=null,pending=null,gen=0,expiry;
+  let live=null,pending=null,gen=0,expiry,countdown;
+  const limits=new Map();
+  // A connection test and a review share a chat endpoint. Model discovery is independent.
+  const limitKey=(conf,action)=>JSON.stringify([conf.endpoint,action==="models"?null:conf.model]);
+  const limited=conf=>limits.get(limitKey(conf,"review"));
   function status(text,bad=false){
+    clearInterval(countdown);
     const box=$("apiMessage");
     if(!box)return;
     box.textContent=text;
+    box.classList.remove("limitNotice");
     box.classList.toggle("problem",bad);
     if(text&&box.closest("#settingsPanel"))box.scrollIntoView({block:"nearest"});
   }
+  function showLimit(error,provider,model,action,update=()=>{}){
+    const qiniu=provider==="qiniu",free=qiniu&&model===C.freeId&&action!=="models";
+    const [title,help]={
+      RPM:["每分钟请求数受限（RPM）","请降低调用频率。连接测试也会发送一次对话请求。"],
+      TPM:["每分钟 Token 用量受限（TPM）","稍后再试，可精简勾选范围。复核还会发送固定的映射说明。"],
+      TPD:["每日 Token 用量受限（TPD）","请核对每日用量，等额度重置后再试。"],
+      QUOTA:["可用额度不足","请核对账号和模型额度，连续重试无法补充额度。"],
+      UNKNOWN:["调用受限","未识别到具体限制。请按时间、模型和 429 查询服务商请求日志。"]
+    }[error.kind];
+    status("",true);
+    const box=$("apiMessage"),heading=document.createElement("strong");
+    box.classList.add("limitNotice");
+    heading.textContent="HTTP 429 · "+title;
+    box.append(heading,document.createTextNode(help));
+    if(free&&["TPD","QUOTA"].includes(error.kind)){
+      box.append(" 七牛云活动额度由同一账号共享，每日北京时间 00:00 重置。");
+    }
+    const wait=document.createElement("div");
+    wait.className="limitWait";box.append(wait);
+    if(qiniu){
+      const link=document.createElement("a");
+      link.href="https://portal.qiniu.com/ai-inference/request-log";
+      link.target="_blank";link.rel="noopener noreferrer";link.textContent="查看七牛云请求日志 ↗";
+      box.append(link);
+    }
+    const refresh=()=>{
+      const left=error.remaining();
+      update();
+      if(!left){
+        clearInterval(countdown);
+        wait.textContent=action==="review"?"已保留勾选项，不会自动重发。":"不会自动重试。";
+      }else{
+        wait.textContent=(error.server?"服务端建议等待 ":"插件建议等待 ")+left+" 秒。不会自动重试。";
+      }
+    };
+    refresh();
+    if(error.remaining())countdown=setInterval(refresh,1000);
+    (action==="review"?$("submitFields"):box).scrollIntoView({block:"nearest"});
+  }
   function stop(){
+    clearInterval(countdown);
     gen++;
     pending?.abort();pending=null;
     if($("secret"))$("secret").value="";
@@ -28,13 +74,13 @@ function PocketGateway({$,esc,dialog,notify,aiInputs,showSuggestions,all}){
     if(session.sid)fetch(api,{...opts({action:"forget",sid:session.sid}),keepalive:true}).catch(()=>{});
   }
   function updateLabel(){
-    label.textContent=live?(live.verified?"已连通":"待验证")+" · "+live.model:"仅本地";
+    label.textContent=live?(limited(live)?"上次受限":live.verified?"已连通":"待验证")+" · "+live.model:"仅本地";
     label.title=live?(live.direct?"浏览器直连":"本机助手")+" · "+live.model:"仅在本地分析";
     $("settings").classList.toggle("configured",!!live);
-    label.classList.toggle("untested",!!live&&!live.verified);
+    label.classList.toggle("untested",!!live&&(!live.verified||!!limited(live)));
   }
   function clear(){
-    clearTimeout(expiry);stop();discard(live);live=null;updateLabel();
+    clearTimeout(expiry);stop();discard(live);live=null;limits.clear();updateLabel();
   }
   function expire(){
     if(!live)return;
@@ -61,6 +107,7 @@ function PocketGateway({$,esc,dialog,notify,aiInputs,showSuggestions,all}){
       throw Error(signal.aborted?"请求超时或已取消。":
         "本机助手未响应。请启动 1.3 版 LogPilot_Pocket_AI.py 并保持运行。"+(extension?"七牛云、百炼和 OpenAI 也可改用浏览器直连。":""));
     }
+    if(reply?.status===429)throw new C.RateLimit(reply.kind,reply.seconds);
     if(!reply?.ok)throw Error(reply?.error||"本机接口返回异常。");
     return reply;
   }
@@ -68,6 +115,8 @@ function PocketGateway({$,esc,dialog,notify,aiInputs,showSuggestions,all}){
     if(action!=="models"&&conf.provider==="qiniu"&&conf.model===C.freeId&&!C.activeFree()){
       throw Error("当前不在七牛云该模型的活动期内，请重新获取模型并核对费用。");
     }
+    const key=limitKey(conf,action);
+    if(action!=="enable"&&limits.get(key)?.remaining())throw limits.get(key);
     const control=new AbortController();
     pending=control;
     const timer=setTimeout(()=>control.abort(),42000);
@@ -75,6 +124,9 @@ function PocketGateway({$,esc,dialog,notify,aiInputs,showSuggestions,all}){
       if(conf.direct)return await C.direct(conf.profile,action,items,targets,control.signal);
       const auth=conf.sid?{sid:conf.sid}:{profile:conf.profile};
       return await relay({action,...auth,...(items?{items}:{})},control.signal);
+    }catch(error){
+      if(!control.signal.aborted&&error instanceof C.RateLimit)limits.set(key,error);
+      throw error;
     }finally{
       if(pending===control)pending=null;
       clearTimeout(timer);
@@ -150,7 +202,7 @@ function PocketGateway({$,esc,dialog,notify,aiInputs,showSuggestions,all}){
         "仅无鉴权的受信网关可留空。请先启动本机助手。";
       $("dataNote").textContent=(d?"直连仅向所选站点申请权限，令牌仅在当前页面暂存。":
         "请先运行 Python 助手，令牌由本机进程暂存。")+
-        "测试发送固定短句，可能计费。本次启用不会自动发送日志。";
+        "可直接点「本次启用」，不会自动发送日志。测试连接会额外调用一次模型，可能计费。";
       secret.placeholder=reuse?"本次已配置 · 不回显":"只填令牌，不带 Bearer";
       pick.hidden=!ids.length;
       enable.textContent=active()?"完成":"本次启用";
@@ -165,7 +217,10 @@ function PocketGateway({$,esc,dialog,notify,aiInputs,showSuggestions,all}){
       route.options[0].disabled=!extension||!p.direct;
       route.disabled=!extension||!p.direct;
       route.value=(active()?live.direct:extension&&p.direct)?"direct":"relay";
-      if(live&&!editing)state(verified?"已连通 · 本次会话":"已启用 · 未验证",verified?"success":"");
+      if(active()&&limited(live)){
+        state("上次调用受限 · 429","failed");
+        showLimit(limited(live),live.provider,live.model,"test");
+      }else if(live&&!editing)state(verified?"已连通 · 本次会话":"已启用 · 未验证",verified?"success":"");
       else resetState();
       describe();
     }
@@ -207,6 +262,7 @@ function PocketGateway({$,esc,dialog,notify,aiInputs,showSuggestions,all}){
         status(action==="test"?"正在测试对话接口…":action==="models"?"正在读取模型 ID…":"正在建立会话…");
         const reply=action==="enable"&&conf.direct?{}:await request(action,conf);
         if(me!==gen){if(reply.sid)discard(reply);return;}
+        if(action!=="enable")limits.delete(limitKey(conf,action));
         if(conf===live)touch();
         if(action==="models"){
           ids=C.models({data:reply.models.map(id=>({id}))},conf.profile?.token||"");
@@ -216,7 +272,7 @@ function PocketGateway({$,esc,dialog,notify,aiInputs,showSuggestions,all}){
             if(!model.value.trim()){model.value=C.freeId;model.oninput();}
           }
           describe();listOpen(true);
-          status("已读取 "+ids.length+" 个模型。选择后点「测试连接」。");
+          status("已读取 "+ids.length+" 个模型。选好后可直接点「本次启用」。");
         }else if(action==="test"){
           verified=true;
           if(conf===live){live.verified=true;updateLabel();}
@@ -235,8 +291,13 @@ function PocketGateway({$,esc,dialog,notify,aiInputs,showSuggestions,all}){
             verified=false;
             if(active()){live.verified=false;updateLabel();}
           }
-          state(action==="models"?"列表获取失败":"请检查配置","failed");
-          status(e.message+(action==="models"?" 也可以手动输入模型 ID。":""),true);
+          if(e instanceof C.RateLimit){
+            state(action==="models"?"列表查询受限":"对话调用受限","failed");
+            showLimit(e,provider.value,model.value.trim(),action);
+          }else{
+            state(action==="models"?"列表获取失败":"请检查配置","failed");
+            status(e.message+(action==="models"?" 也可以手动输入模型 ID。":""),true);
+          }
         }
       }finally{fields.forEach(x=>x.disabled=false);}
     }
@@ -257,7 +318,7 @@ function PocketGateway({$,esc,dialog,notify,aiInputs,showSuggestions,all}){
       return;
     }
     const items=aiInputs(),conf=live,me=++gen;
-    dialog("AI 复核 · 确认发送范围",`<div class="modelNote"><b>${esc(conf.model)}</b> · ${conf.direct?"浏览器直连":"本机助手"} · ${conf.verified?"已连通":"未验证"}<br>${esc(conf.endpoint)}</div>
+    dialog("AI 复核 · 确认发送范围",`<div class="modelNote"><b>${esc(conf.model)}</b> · ${conf.direct?"浏览器直连":"本机助手"} · <span id="reviewState">${conf.verified?"已连通":"未验证"}</span><br>${esc(conf.endpoint)}</div>
       <p>只发送勾选项的编号、原始键名和类型，以及固定的映射要求与允许目标。日志值、正文和自定义映射不会发送。请排除内部敏感键名。</p>
       <div class="row reviewTools"><button class="text" id="unmapped">仅选待确认</button><button class="text" id="restore">恢复推荐</button><button class="text" id="selectNone">取消全选</button></div>
       <div class="toSend">${items.map(i=>`<label><input type="checkbox" data-send="${i.id}" ${(all()[i.id].defaultPick && all()[i.id].selected)?"checked":""}>
@@ -266,9 +327,17 @@ function PocketGateway({$,esc,dialog,notify,aiInputs,showSuggestions,all}){
       <div class="configActions"><button id="back">模型设置</button><button id="submitFields" class="primary">确认发送</button></div>`);
     const submit=$("submitFields"),checks=Array.from(document.querySelectorAll("[data-send]"));
     const chosen=()=>items.filter((i,n)=>checks[n].checked);
+    const saved=conf.retryIds?.get(all());
+    if(saved)checks.forEach((c,n)=>c.checked=saved.has(items[n].id));
     function update(){
-      const n=chosen().length;submit.textContent=`确认发送 ${n} 个字段`;
-      submit.disabled=n===0;
+      const selected=chosen(),n=selected.length,left=limited(conf)?.remaining()||0;
+      if(conf.retryIds?.has(all()))conf.retryIds.set(all(),new Set(selected.map(i=>i.id)));
+      submit.textContent=left?`已选 ${n} 项 · 等待 ${left} 秒`:`确认发送 ${n} 个字段`;
+      submit.disabled=n===0||left>0;
+    }
+    function reviewLimit(error){
+      $("reviewState").textContent="上次受限 · 429";
+      showLimit(error,conf.provider,conf.model,"review",update);
     }
     function reset(keep){checks.forEach(c=>c.checked=keep&&all()[Number(c.dataset.send)].defaultPick&&all()[Number(c.dataset.send)].selected);update();}
     const uncertain=items.map(i=>["待确认","近邻建议"].includes(all()[i.id].tag));
@@ -277,10 +346,14 @@ function PocketGateway({$,esc,dialog,notify,aiInputs,showSuggestions,all}){
     $("selectNone").onclick=()=>reset(false);$("restore").onclick=()=>reset(true);
     $("back").onclick=settings;
     checks.forEach(c=>c.onchange=update);update();
+    if(limited(conf))reviewLimit(limited(conf));
     submit.onclick=async()=>{
       if(!live||live!==conf||live.until<=Date.now()){expire();return;}
       const fields=chosen();
-      if(!fields.length||me!==gen)return;
+      if(!fields.length||me!==gen||pending||limited(conf)?.remaining())return;
+      limits.delete(limitKey(conf,"review"));
+      conf.retryIds=null;
+      $("reviewState").textContent="正在复核";
       const controls=[submit,$("selectNone"),$("restore"),$("unmapped"),$("back"),...checks].filter(x=>!x.disabled);
       controls.forEach(x=>x.disabled=true);
       status("请求已提交。返回后仍需逐项确认，关闭窗口不撤回已发请求。");
@@ -290,8 +363,21 @@ function PocketGateway({$,esc,dialog,notify,aiInputs,showSuggestions,all}){
         live.verified=true;touch();updateLabel();
         showSuggestions(fields,response.suggestions);
       }catch(e){
-        if(me===gen){live.verified=false;updateLabel();status(e.message,true);}
-      }finally{controls.forEach(x=>x.disabled=false);}
+        if(me===gen){
+          live.verified=false;updateLabel();
+          if(e instanceof C.RateLimit){
+            // Retain only IDs for this analysis and model, never the original data.
+            conf.retryIds=new WeakMap([[all(),new Set(fields.map(i=>i.id))]]);
+            reviewLimit(e);
+          }else{
+            $("reviewState").textContent="复核未完成";
+            status(e.message,true);
+          }
+        }
+      }finally{
+        controls.forEach(x=>x.disabled=false);
+        if(me===gen&&submit.isConnected)update();
+      }
     };
   };
 }

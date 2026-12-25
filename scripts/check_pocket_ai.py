@@ -114,6 +114,15 @@ def check(pw, executable, url, upstream):
     click("#submitFields")
     expect(see("#apiMessage")).to_contain_text("认证失败")
     assert key not in page.content()
+    upstream.status = 429
+    upstream.retry = "33"
+    upstream.answer = {"message": "UID rate limit reached for TPM " + key}
+    click("#submitFields")
+    expect(see("#apiMessage")).to_contain_text("TPM")
+    expect(see("#apiMessage")).to_contain_text("服务端建议等待")
+    expect(see("#submitFields")).to_be_disabled()
+    assert see("#apiMessage a").count() == 0 and key not in page.content()
+    assert "已连通" not in see("#modal").inner_text()
     click("#close")
     click("#settings")
     click("#forget")

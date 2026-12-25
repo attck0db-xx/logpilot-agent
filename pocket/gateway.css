@@ -52,6 +52,20 @@
 #modalbody .reviewTools{flex-wrap:wrap;gap:4px 15px}
 #apiMessage{padding:8px 10px;border-radius:8px;background:#e8f7f0}
 #apiMessage.problem{background:#fff2ea}
+#apiMessage.limitNotice{background:#fff8ed;color:#69420b;padding:12px 15px;border:1px solid #efd8ae;line-height:1.6}
+.limitNotice strong{display:block;color:#8c430a;font-size:14px;margin-bottom:3px}
+.limitNotice a{display:inline-block;margin-top:5px;color:#09695f;text-underline-offset:3px;font-weight:600}
+.limitWait{margin-top:3px;font-variant-numeric:tabular-nums}
+#reviewState{font-weight:600}
+#modal:has(#reviewState){max-height:94vh}
+#modal:has(.limitNotice) .toSend{max-height:clamp(108px,94vh - 535px,34vh)}
+#modal:has(.limitNotice) #reviewState{color:#8c430a}
+#modal:has(.limitNotice) #submitFields:disabled{opacity:1;background:#edf1f2;color:#47616a;cursor:default}
+@media(max-width:520px){
+  #modal:has(.limitNotice) #modalbody{padding:13px 14px;gap:10px}
+  #modal:has(.limitNotice) .toSend{max-height:clamp(100px,94vh - 595px,27vh)}
+  #modal:has(.limitNotice) .configActions button{padding-inline:7px;font-size:12px}
+}
 #connection.untested{color:#98611b}
 #settingsPanel .modelNote{font-size:12px;line-height:1.6}
 @media(max-width:630px){#modal:has(#settingsPanel) #modalbody{padding:12px 14px}#settingsPanel{gap:12px}.keyRow button{padding:8px}.connectionBar span{font-size:10px}}

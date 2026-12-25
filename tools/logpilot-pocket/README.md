@@ -2,18 +2,18 @@
 
 在浏览器里贴入一条 Syslog，检查脱敏预览、核对字段含义，复制选定字段的映射表和提取语句。适合新设备接入前的样本分析。无需先启动 Studio。
 
-[三分钟演示与 AI 测试表](demo.md) · [返回 LogPilot Agent](../../README.md) · [验收记录](../../docs/reports/2026-12-25-pocket-v1.3.md)
+[三分钟演示与 AI 测试表](demo.md) · [返回 LogPilot Agent](../../README.md) · [1.3 验收记录](../../docs/reports/2026-12-25-pocket-v1.3.md) · [1.3.1 限流回归](../../docs/reports/2026-12-25-v1.3.1-pocket-429.md)
 
 ## 选一个版本
 
 | 使用场景 | 安装包 | 启动条件 |
 | --- | --- | --- |
 | 日常排查、离线面试演示 | [LogPilot_Pocket_Chrome.zip](LogPilot_Pocket_Chrome.zip) | v1.3.0，解压后直接加载，无需 Python 或密钥 |
-| 想让七牛云、百炼北京、OpenAI、Ollama 或企业网关复核字段 | [LogPilot_Pocket_AI.zip](LogPilot_Pocket_AI.zip) | v1.3.0，解压后加载其中的 `Chrome/`。前三种支持浏览器直连，另两种需 Python 助手 |
+| 想让七牛云、百炼北京、OpenAI、Ollama 或企业网关复核字段 | [LogPilot_Pocket_AI.zip](LogPilot_Pocket_AI.zip) | v1.3.1，解压后加载其中的 `Chrome/`。前三种支持浏览器直连，另两种需同版本的 Python 助手 |
 
 1. 在 GitHub 打开相应 ZIP 文件页，点击下载原始文件。解压后打开 `chrome://extensions/`。
 2. 在允许使用开发者模式的设备上开启该模式，点击「加载已解压的扩展程序」。选中含 `manifest.json` 的文件夹。保留这个解压目录，点击扩展图标打开工具。
-3. AI 版默认仅在本机分析。使用七牛云时打开「模型设置」，保留浏览器直连，填入完整密钥，点「获取模型」并授权相应域名。选择文本模型，核对费用后点「测试连接」和「本次启用」。在「AI 复核」可点「仅选待确认」，检查键名再发送。
+3. AI 版默认仅在本机分析。使用七牛云时打开「模型设置」，保留浏览器直连，填入完整密钥，点「获取模型」并授权相应域名。选择文本模型，核对费用后直接点「本次启用」。在「AI 复核」可点「仅选待确认」，检查键名再发送。「测试连接」会额外调用一次模型。如果遇到 429，请查看[限流指引](../../pocket/AI.md)，无需反复测试。
 4. 自定义网关、Ollama 或手动选择本机助手时，在 AI 包解压根目录运行 `python3 LogPilot_Pocket_AI.py --no-browser`，需要 Python 3.11+。保持终端运行。不安装扩展也可去掉 `--no-browser` 打开本机网页版。详见[设置说明](../../pocket/AI.md)。
 
 ## 先看一条 VPN 日志
@@ -51,6 +51,6 @@ python3 -m zipfile -t tools/logpilot-pocket/LogPilot_Pocket_AI.zip
 | 文件 | 本次归档的 SHA-256 |
 | --- | --- |
 | LogPilot_Pocket_Chrome.zip | `1b2a5ef2fdd858419b7609b875df4af72e24610f7ad06baf62a9d774417582fd` |
-| LogPilot_Pocket_AI.zip | `6843483d21aef1ed41ee436b3f28ec5c9125efd621014ff35a2d567180d0ac7e` |
+| LogPilot_Pocket_AI.zip | `c1caccbf01fbfa64395921f6110352a9b47141502e2ca33d6e8106cd75457026` |
 
 [离线版详细用法与限制](../../pocket/README.md) · [接口和令牌管理](../../pocket/AI.md)

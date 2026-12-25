@@ -80,6 +80,36 @@ const PocketConnector = (() => {
     check((raw.match(/"(?:\\.|[^"\\])*"\s*:/g)||[]).length===list.length*2,problem);
     return list;
   }
+  // Read only known error fields. Never echo a provider's message, account or request body.
+  function limitKind(body){
+    const error=body?.error??body;
+    const text=[error,error?.code,error?.type,error?.message].filter(v=>typeof v==="string").join(" ").replace(/[_-]/g," ");
+    const signals=[
+      ["RPM",/\b(?:rpm|requests? per minute)\b|每分钟请求数/i],
+      ["TPM",/\b(?:tpm|tokens? per minute)\b|每分钟\s*token/i],
+      ["TPD",/\b(?:tpd|tokens? per day|daily token limit)\b|每日\s*token/i]
+    ].filter(([,pattern])=>pattern.test(text));
+    if(signals.length===1)return signals[0][0];
+    if(!signals.length&&/insufficient quota|quota (?:exceeded|exhausted)|额度(?:已)?(?:耗尽|用完|不足|用尽)/i.test(text))return "QUOTA";
+    return "UNKNOWN";
+  }
+  function retrySeconds(header){
+    const s=header?.trim()||"";
+    if(/^\d{1,9}$/.test(s))return Number(s);
+    if(!/^[A-Za-z]{3}, \d{2} [A-Za-z]{3} \d{4} \d\d:\d\d:\d\d GMT$/.test(s))return null;
+    const time=Date.parse(s);
+    return Number.isFinite(time)?Math.max(0,Math.ceil((time-Date.now())/1000)):null;
+  }
+  class RateLimit extends Error{
+    constructor(kind,seconds){
+      super("HTTP 429 · 调用受限");
+      this.kind=["RPM","TPM","TPD","QUOTA"].includes(kind)?kind:"UNKNOWN";
+      this.server=Number.isSafeInteger(seconds)&&seconds>=0&&seconds<=1e9;
+      const wait=this.server?seconds:(["QUOTA","TPD"].includes(this.kind)?0:60);
+      this.until=Date.now()+wait*1000;
+    }
+    remaining(){return Math.max(0,Math.ceil((this.until-Date.now())/1000));}
+  }
   function explain(code,listing){
     return ({
       400:"请求格式不兼容，请选择支持 Chat Completions 的文本模型。",
@@ -87,8 +117,7 @@ const PocketConnector = (() => {
       403:"访问受限，请检查实名状态、Key 的模型范围及账户额度。",
       404:listing?"该接口未提供模型列表，可手动输入模型 ID。":"找不到模型或接口，请重新获取模型并核对地址。",
       405:"网关不支持该操作，可手动填写模型 ID 后测试。",
-      408:"网关响应超时，请稍后再试。",
-      429:"调用受限，请检查频率、额度或活动模型余量。"
+      408:"网关响应超时，请稍后再试。"
     })[code]||"模型服务未能处理请求，请核对模型权限和服务状态。";
   }
   async function jsonBody(response,limit){
@@ -127,6 +156,11 @@ const PocketConnector = (() => {
     let response;
     try{response=await fetch(listing?dest.models:dest.chat,opts);}
     catch{throw Error(signal.aborted?"请求超时或已取消。":"直连失败。请检查网络与 Chrome 站点权限，或切换到本机助手。");}
+    if(response.status===429){
+      const seconds=retrySeconds(response.headers.get("Retry-After"));
+      const body=await jsonBody(response,16384).catch(()=>null);
+      throw new RateLimit(limitKind(body),seconds);
+    }
     check(response.ok,"HTTP "+response.status+" · "+explain(response.status,listing));
     const json=await jsonBody(response,listing?2097152:524288);
     if(listing)return {models:models(json,p.token)};
@@ -134,6 +168,6 @@ const PocketConnector = (() => {
     check(typeof value==="string"&&value.trim()&&value.length<=16384,"没有收到有效对话文本，请选择支持 Chat Completions 的模型。");
     return action==="test"?{verified:true}:{suggestions:suggestions(value,items,targets)};
   }
-  return {providers,urls,validate,models,validId,freeId,activeFree,input,suggestions,direct};
+  return {providers,urls,validate,models,validId,freeId,activeFree,input,suggestions,direct,RateLimit};
 })();
 if(typeof module!=="undefined")module.exports=PocketConnector;

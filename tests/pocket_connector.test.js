@@ -101,3 +101,45 @@ test("rejects oversized and non-JSON replies, including streamed bytes without a
   fn.mock.mockImplementation(()=>new Response("<html>"));
   await assert.rejects(ask("test"),/JSON/);
 });
+
+test("429 classifies the provider's hints without reflecting arbitrary strings",async t=>{
+  const fn=fake(t,()=>{});
+  for(const [error,kind] of [
+    [{message:"UID rate limit reached for TPD (oversea) for UID"},"TPD"],
+    [{code:"rate_limit_rpm"},"RPM"],
+    [{type:"tokens_per_minute"},"TPM"],
+    [{code:"insufficient_quota"},"QUOTA"],
+    ["每日 Token 限制","TPD"],
+    ["TPM or RPM","UNKNOWN"],
+    ["Too many requests","UNKNOWN"]
+  ]){
+    fn.mock.mockImplementation(()=>Response.json({error,token:profile.token},{status:429}));
+    await assert.rejects(ask("review"),e=>e instanceof C.RateLimit&&e.kind===kind&&
+      e.remaining()=== (["TPD","QUOTA"].includes(kind)?0:60)&&!e.server&&!JSON.stringify(e).includes(profile.token));
+  }
+  assert.equal(fn.mock.callCount(),7);
+});
+
+test("429 honors a numeric Retry-After, including zero, and an HTTP date",async t=>{
+  const start=Date.parse("2026-12-25T00:00:00Z");
+  const clock=t.mock.method(Date,"now",()=>start);
+  const fn=fake(t,()=>{});
+  for(const [header,delay,server] of [["12",12,true],["0",0,true],[new Date(start+23000).toUTCString(),23,true],
+        ["-5",60,false],["?DEMO-ONLY",60,false]]){
+    fn.mock.mockImplementation(()=>new Response("<html>DEMO-ONLY</html>",{status:429,headers:{"Retry-After":header}}));
+    await assert.rejects(ask("test"),e=>{
+      assert.equal(e.server,server);
+      assert.equal(e.kind,"UNKNOWN");
+      assert.equal(e.remaining(),delay);
+      clock.mock.mockImplementation(()=>start+61000);
+      assert.equal(e.remaining(),0);
+      clock.mock.mockImplementation(()=>start);
+      return !e.message.includes(profile.token);
+    });
+  }
+});
+
+test("429 still produces a safe hint with an oversized error response",async t=>{
+  fake(t,()=>new Response("x".repeat(16385),{status:429,headers:{"Retry-After":"8"}}));
+  await assert.rejects(ask("models"),e=>e instanceof C.RateLimit&&e.kind==="UNKNOWN"&&e.remaining()===8);
+});
