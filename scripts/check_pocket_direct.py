@@ -284,6 +284,7 @@ def check_advice(page, entry):
     assert "误报排查" in json.loads(ev("calls[1].body"))["messages"][0]["content"]
     click("#copyAdvice")
     assert "排除策略变更" in ev("copied") and "192.0.2.25" not in ev("copied")
+    assert "多条记录" in ev("copied")
     click("#otherResult")
     expect(see("#modal")).to_contain_text("对照出口记录")
     click("#otherResult")
@@ -306,6 +307,23 @@ def check_advice(page, entry):
     assert page.input_value('[data-name="14"]') == "source.nat.ip"
     page.select_option("#example", "4")
     assert not see("#showLast").count()
+    page.fill("#input", "logid=0000000013 eventtime=1798099200123456789 srcip=192.0.2.5 srcport=53001 "
+              "dstip=203.0.113.8 dstport=443 action=accept policyid=7")
+    click("#direct")
+    before = see("#output").inner_text()
+    click("#ai")
+    assert see("[data-send]:checked").count() == 8
+    targets = ["", "@timestamp", "source.ip", "source.port", "destination.ip", "destination.port", "event.action", "rule.id"]
+    ev("v=>{code=200;answer=v}", json.dumps([dict(id=i, target=t, meaning="合成测试") for i,t in enumerate(targets)]))
+    click("#submitFields")
+    expect(see(".guideHead")).to_contain_text("7 项一致 · 1 项待核对 · 0 项可选用 · 0 项已拦截 · 共 8 项")
+    expect(see(".guideResult")).to_contain_text("保留当前目标")
+    assert not see("#apply").count()
+    click("#copyAdvice")
+    assert all(x in ev("copied") for x in ("7 项一致", "本地核查", "去重", "纳秒", "进程"))
+    assert "192.0.2.5" not in ev("copied") and ev("calls.length") == 5
+    click("#doneAdvice")
+    assert see("#output").inner_text() == before
     click("#wipe")
     assert ev("localStorage.length+sessionStorage.length") == 0
 

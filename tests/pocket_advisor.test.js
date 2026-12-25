@@ -94,3 +94,26 @@ test("source NAT comparison stays local and requires a source NAT marker",()=>{
   assert.equal(P.highlights(P.analyze(raw)),null);
   assert.doesNotMatch(P.highlights(P.analyze(raw.replace("snat","dnat"),{direct:true})).title,/源 NAT/);
 });
+
+test("a review with seven matching targets and one unset target requires no edits",()=>{
+  const rows=analyze("logid=0000000013 eventtime=1798099200123456789 srcip=192.0.2.5 srcport=53001 dstip=203.0.113.8 dstport=443 action=accept policyid=7");
+  const summary=A.summary(rows.map(r=>judge(rows,r.id,r.id?r.target:"")));
+  assert.deepEqual(summary,{n:0,text:"7 项一致 · 1 项待核对 · 0 项可选用 · 0 项已拦截 · 共 8 项"});
+  assert.equal(rows[0].target,"event.code");
+  assert.equal(rows.filter(r=>r.selected).length,8);
+});
+
+test("copyable caveats are local and task-specific",()=>{
+  assert.match(A.caution("log_id"),/去重/);
+  assert.match(A.caution("eventtime"),/纳秒/);
+  assert.match(A.caution("srcport"),/进程/);
+  assert.match(A.noteCheck("detect",[]),/多条记录/);
+  assert.equal(A.noteCheck("map",[{key:"demo"}]),"");
+  assert.doesNotMatch(A.prompt("map",P.names),/仅凭源端口无法定位进程/);
+});
+
+test("matching target names alone do not establish correctness or selection",()=>{
+  const rows=analyze("srcip=192.0.2.5 transip=203.0.113.3 proto=6 policyid=7");
+  const summary=A.summary(["source.ip","source.ip","network.iana_number",""].map((s,i)=>judge(rows,i,s)));
+  assert.equal(summary.text,"1 项一致 · 1 项待核对 · 1 项可选用 · 1 项已拦截 · 共 4 项");
+});

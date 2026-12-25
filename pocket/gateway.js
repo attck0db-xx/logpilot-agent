@@ -106,7 +106,7 @@ function PocketGateway({$,esc,dialog,notify,aiInputs,all,copy,showAll}){
       reply=await response.json();
     }catch{
       throw Error(signal.aborted?"请求超时或已取消。":
-        "本机助手未响应。请启动 1.4 版 LogPilot_Pocket_AI.py 并保持运行。"+(extension?"七牛云、百炼和 OpenAI 也可改用浏览器直连。":""));
+        "本机助手未响应。请启动 1.4.1 版 LogPilot_Pocket_AI.py 并保持运行。"+(extension?"七牛云、百炼和 OpenAI 也可改用浏览器直连。":""));
     }
     if(reply?.status===429)throw new C.RateLimit(reply.kind,reply.seconds);
     if(!reply?.ok)throw Error(reply?.error||"本机接口返回异常。");
