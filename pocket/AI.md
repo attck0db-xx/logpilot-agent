@@ -1,4 +1,4 @@
-# LogPilot Pocket AI 1.4.0 · 安装与试用
+# LogPilot Pocket AI 1.4.1 · 安装与试用
 
 贴一条 Syslog，先在本机看事件重点和字段，再决定是否让模型解释字段或起草告警思路。可以先不填密钥。
 
@@ -14,6 +14,12 @@
 **如何判断建议是否有用**　以 [FortiOS 7.6 转发日志](https://docs.fortinet.com/document/fortigate/7.6.0/fortios-log-message-reference/13/13-log-id-traffic-end-forward)为例，`transip`、数字型 `transport` 可分别对照 [ECS 来源字段](https://www.elastic.co/docs/reference/ecs/ecs-source)中的 `source.nat.ip`、`source.nat.port`。原始 `source.ip` 应保留。数字型 `proto` 可按 [ECS 网络字段](https://www.elastic.co/docs/reference/ecs/ecs-network)核对协议号。厂商、版本和方向须另行确认。插件只建议名称，入库的类型转换另做。
 
 **建议的边界**　即使选择「直接分析」，也只向模型发送所选编号、键名和类型，附固定任务说明，字段映射模式另附允许的目标名。原始值、日志全文和手填映射留在本机。模型无法据此确定流量是否放行或攻击是否成功。需要实际判断时，在本机对照日志值、厂商范本和关联记录。
+
+## 映射建议里没有可选项
+
+逐项查看「一致、待核对、可选用、已拦截」。例如模型返回八项，七个目标与已选映射一致，一个目标留空，页面会显示七项一致、一项待核对、零项可选用。此前选中的映射不变。总数只计算模型返回的条目，不能当作准确率。
+
+「本地核查」与模型解释分开标记，复制时也会保留。比如日志类别代码不能直接用作逐条去重依据。告警思路须在多条事件上核验时间窗口、动作枚举与基线，单条输入无法证明频率或攻击成立。
 
 ## 用 Chrome 连接七牛云
 
@@ -35,7 +41,7 @@
 | 可用额度不足 | 查看账号或模型额度，不要连续重试。其他网关的额度不一定按日重置 |
 | 未识别到具体限制 | 打开[七牛云请求日志](https://portal.qiniu.com/ai-inference/request-log)，按操作时间、模型和响应状态筛选，必要时将请求 ID 交给官方支持。不要分享密钥或原始日志 |
 
-参考[七牛云 FAQ 第 22 问](https://developer.qiniu.com/faq/aitokenapi/other/13462-aitoken-use-faq)与[请求日志说明](https://developer.qiniu.com/products/aitokenapi/2-request-log-api)。429 发生后，在同一页面、同一模型会话与同一次分析中重新打开建议窗口会保留字段选择。切换分析样本或断开会话后请重新检查。使用本机助手时，扩展和助手均需升级至 1.4.0 以使用新版建议功能。
+参考[七牛云 FAQ 第 22 问](https://developer.qiniu.com/faq/aitokenapi/other/13462-aitoken-use-faq)与[请求日志说明](https://developer.qiniu.com/products/aitokenapi/2-request-log-api)。429 发生后，在同一页面、同一模型会话与同一次分析中重新打开建议窗口会保留字段选择。切换分析样本或断开会话后请重新检查。使用本机助手时，扩展和助手均需升级至 1.4.1 以使用新版建议功能。
 
 ## 用一条合成日志试验
 

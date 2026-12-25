@@ -4,16 +4,18 @@
 
 [三分钟演示与 AI 测试表](demo.md) · [返回 LogPilot Agent](../../README.md) · [1.3 验收记录](../../docs/reports/2026-12-25-pocket-v1.3.md) · [1.3.1 限流回归](../../docs/reports/2026-12-25-v1.3.1-pocket-429.md)
 
+[1.4.1 开发与使用手册](MANUAL.md) · [本次归档记录](../../docs/reports/2026-12-25-v1.4.1-pocket-release.md)
+
 ## 先体验字段建议
 
-在 AI 版选「防火墙 · NAT 溯源」，点「查看本地建议」，无需 API。启用对话模型后可另点「AI 建议」。选择「字段映射」对比本地目标与模型建议，选择「告警思路」获得一条只读检测草案。两种用途分别确认和调用。具体操作见[安装与排查](../../pocket/AI.md)和[本次验收](../../docs/reports/2026-12-25-v1.4-pocket-advice.md)。
+在 AI 版选「防火墙 · NAT 溯源」，点「查看本地建议」，无需 API。启用对话模型后可另点「AI 建议」。选择「字段映射」对比本地目标与模型建议，选择「告警思路」获得一条只读检测草案。两种用途分别确认和调用。具体操作见[安装与排查](../../pocket/AI.md)和[1.4 验收](../../docs/reports/2026-12-25-v1.4-pocket-advice.md)。
 
 ## 选一个版本
 
 | 使用场景 | 安装包 | 启动条件 |
 | --- | --- | --- |
-| 日常排查、离线面试演示 | [LogPilot_Pocket_Chrome.zip](LogPilot_Pocket_Chrome.zip) | v1.4.0，解压后直接加载，无需 Python 或密钥 |
-| 想让七牛云、百炼北京、OpenAI、Ollama 或企业网关提供建议 | [LogPilot_Pocket_AI.zip](LogPilot_Pocket_AI.zip) | v1.4.0，解压后加载其中的 `Chrome/`。前三种支持浏览器直连，另两种需同版本的 Python 助手 |
+| 日常排查、离线面试演示 | [LogPilot_Pocket_Chrome.zip](LogPilot_Pocket_Chrome.zip) | v1.4.1，解压后直接加载，无需 Python 或密钥 |
+| 想让七牛云、百炼北京、OpenAI、Ollama 或企业网关提供建议 | [LogPilot_Pocket_AI.zip](LogPilot_Pocket_AI.zip) | v1.4.1，解压后加载其中的 `Chrome/`。前三种支持浏览器直连，另两种需同版本的 Python 助手 |
 
 1. 在 GitHub 打开相应 ZIP 文件页，点击下载原始文件。解压后打开 `chrome://extensions/`。
 2. 在允许使用开发者模式的设备上开启该模式，点击「加载已解压的扩展程序」。选中含 `manifest.json` 的文件夹。保留这个解压目录，点击扩展图标打开工具。
@@ -54,7 +56,17 @@ python3 -m zipfile -t tools/logpilot-pocket/LogPilot_Pocket_AI.zip
 
 | 文件 | 本次归档的 SHA-256 |
 | --- | --- |
-| LogPilot_Pocket_Chrome.zip | `c581435ba5cada07029a2e68b171e0fedeaad84170b9a51623c0946d37a27435` |
-| LogPilot_Pocket_AI.zip | `00fb3050f2c505da4faca78177984e593f9ab9da75820b26d66257abee7d9c21` |
+| LogPilot_Pocket_Chrome.zip | `33716d260e2209d409c774d54ae2010a30a22e0ad5e237673d557341c603c9f6` |
+| LogPilot_Pocket_AI.zip | `36241ada23f11ea5cbc1a706f7e61dd251097c0312c333a19a7bd7f3a7f5837b` |
 
 [离线版详细用法与限制](../../pocket/README.md) · [接口和令牌管理](../../pocket/AI.md)
+
+## 独立分享包
+
+如需重新导出，在仓库根目录指定与本版 Markdown 内容匹配的 PDF。构建脚本按清单选取文件，独立分享包只包含 Pocket，另附离线单页、助手、手册、论坛介绍、源码测试、MIT 许可证和校验清单。
+
+```bash
+python3 scripts/bundle_pocket.py --pdf LogPilot_Pocket_Manual_1.4.1.pdf
+```
+
+产物为 `dist/LogPilot_Pocket_1.4.1.zip`。`share/MIT.txt` 供该独立包生成根目录 LICENSE，署名 LogPilot Pocket contributors。仓库主项目的许可和可见性均保持原状。分享前请检查包内文件和版本，避免把整个工作区作为附件。

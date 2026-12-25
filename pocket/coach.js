@@ -33,24 +33,29 @@ function PocketCoach({$,esc,dialog,notify,all,aiInputs,copy,showAll,settings,loc
     const list=suggestions.map(s=>({s,r:rows[s.id],...A.assess(rows,s)}));
     const impact=x=>x.apply?0:x.label==="已拦截"?1:x.label==="待核对"?2:3;
     list.sort((a,b)=>impact(a)-impact(b));
-    const n=list.filter(x=>x.apply).length,blocked=list.filter(x=>x.label==="已拦截").length;
-    const intro=note?"只读建议 · 不写入映射":n+" 项可选用 · "+blocked+" 项已拦截 · 共 "+list.length+" 项";
+    const {n,text}=A.summary(list);
+    const intro=note?"只读建议 · 不写入映射":text;
+    const check=note?A.noteCheck(mode,items):"";
     const lines=[title+" | "+source,intro];
     if(isLocal)lines.push(label+" · "+tip);
     if(note)lines.push("参考字段　"+items.map(i=>i.key).join("、"),note);
+    if(check)lines.push("本地核查　"+check);
     const cards=list.map(({s,r,apply,label,note:warning})=>{
       const def=Pocket.definitions.get(s.target);
       const meaning=s.meaning||def?.[1]||r.why;
-      const target=s.target||"暂不映射",current=r.target||"未指定";
+      const target=s.target||(r.target?"保留当前目标":"暂不映射"),current=r.target||"未指定";
+      const reminder=isLocal?"":A.caution(r.key);
       lines.push("",r.key+" → "+target+"（"+label+"，当前 "+current+"）",meaning);
       if(s.reason)lines.push("用途　"+s.reason);
       if(s.check)lines.push("核查　"+s.check);
+      if(reminder)lines.push("本地核查　"+reminder);
       if(warning)lines.push(warning);
       return `<article class="suggestion ${apply?"candidate":label==="已拦截"?"blocked":""}">
         <div class="suggestHeading">${apply?`<input type="checkbox" data-proposal="${s.id}" aria-label="采用 ${esc(r.key)} 的建议">`:""}
           <code>${esc(r.key)}</code><span>→</span><code>${esc(target)}</code><b>${label}</b></div>
         <p>${esc(meaning)}</p>${s.reason?`<p><strong>运营用途</strong>${esc(s.reason)}</p>`:""}
         ${s.check?`<p><strong>需要核查</strong>${esc(s.check)}</p>`:""}
+        ${reminder?`<p class="localCaution"><strong>本地核查</strong>${esc(reminder)}</p>`:""}
         <small>当前目标　${esc(current)}${warning?"　"+esc(warning):""}</small></article>`;
     }).join("");
     dialog(title,`<div class="guideResult"><div class="guideHead">
@@ -58,6 +63,7 @@ function PocketCoach({$,esc,dialog,notify,all,aiInputs,copy,showAll,settings,loc
        <button id="copyAdvice" class="text">复制建议</button></div>
        ${isLocal?`<div class="guideIntro"><strong>${esc(label)}</strong>　${esc(tip)}<p>以下为本机词表与类型检查结果。启用模型后可请求字段解释和告警思路。</p></div>`:""}
        ${note?`<section class="noteText"><b>${mode==="detect"?"检测设计草案":"模型返回了文字，未提取可应用的映射"}</b>
+       ${check?`<p class="localCaution"><strong>本地核查</strong>${esc(check)}</p>`:""}
        <p>${esc(note)}</p><small>本次所选　${esc(items.map(i=>i.key).join("、"))}</small></section>`:""}
        ${!note&&!list.length?'<p>没有可采用的字段建议。保留当前映射，先核对设备日志范本。</p>':""}
        ${cards}</div>

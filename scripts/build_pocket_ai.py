@@ -11,7 +11,7 @@ else:
 
 
 DIRECT_HOSTS = ("https://api.qnaigc.com", "https://dashscope.aliyuncs.com", "https://api.openai.com")
-AI_VERSION = "1.4.0"
+AI_VERSION = "1.4.1"
 CONNECT = "http://127.0.0.1:18765 " + " ".join(DIRECT_HOSTS)
 
 
@@ -26,7 +26,7 @@ def assets_for(extension):
         .replace(" 本地处理</span>", ' <span id="connection">仅本地</span></span>'
                  '<button id="settings"><i data-icon="stars"></i>模型设置</button>')
         .replace('<script src="ui.js">', '<script src="advisor.js"></script>\n<script src="coach.js"></script>\n<script src="connector.js"></script>\n<script src="gateway.js"></script>\n<script src="ui.js">')
-        .replace("Pocket　/　1.4", "Pocket AI　/　"+AI_VERSION)
+        .replace("Pocket　/　1.4.1", "Pocket AI　/　"+AI_VERSION)
         .replace("无服务端 · 不保存历史 · 分享前请检查自定义键名", "日志在本地解析 · 模型调用单独确认 · 清空会断开模型"))
     files["ui.js"] = (files["ui.js"]
         .replace("不会自动下载模型、上传日志或调用云端服务。",
