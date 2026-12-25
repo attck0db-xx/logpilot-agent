@@ -197,6 +197,34 @@ class Relay(unittest.TestCase):
         self.assertEqual(answer["suggestions"], json.loads(self.provider.answer))
         self.assertEqual(json.loads(self.provider.calls[0][2]["messages"][1]["content"]), self.items)
 
+    def test_guide_uses_only_explicitly_selected_metadata(self):
+        sid = self.enable()
+        for mode, word in (("map", "JSON"), ("detect", "误报排查")):
+            self.provider.answer = [{"type": "reasoning", "text": "ignored"},
+                                    {"type": "text", "text": "<think>hidden</think>核实源地址的采集位置"}]
+            r = self.request(dict(action="guide", sid=sid, mode=mode, items=self.items))
+            self.assertEqual(r["answer"], "核实源地址的采集位置")
+            body = self.provider.calls[-1][2]
+            self.assertIn(word, body["messages"][0]["content"])
+            self.assertEqual(json.loads(body["messages"][1]["content"]), self.items)
+            self.assertNotIn("SYNTHETIC_TOKEN_ONLY", str(body))
+
+    def test_guide_rejects_freeform_prompts_and_field_values(self):
+        base = dict(action="guide", sid=self.enable(), mode="map", items=self.items)
+        for patch in ({"mode": "other"}, {"prompt": "user text"},
+                      {"items": [dict(self.items[0], value="192.0.2.1")]}, {"items": []}):
+            self.assertFalse(self.request({**base, **patch})["ok"])
+        self.assertEqual(self.provider.calls, [])
+
+    def test_guide_hides_unfinished_replies_and_differentiates_502(self):
+        body = dict(action="guide", sid=self.enable(), mode="detect", items=self.items)
+        for text in ("<think>unclosed", "SYNTHETIC_TOKEN_ONLY"):
+            self.provider.answer = text
+            self.assertFalse(self.request(body)["ok"])
+        self.provider.status = 502
+        self.assertIn("502", self.request(body)["error"])
+        self.assertEqual(len(self.provider.calls), 3)
+
     def test_reject_invalid_model_data(self):
         sid = self.enable()
         for answer in ("oops", '[{"id":3,"target":"event.type"}]', '[{"id":0,"target":"source.ip"}]',

@@ -143,3 +143,21 @@ test("429 still produces a safe hint with an oversized error response",async t=>
   fake(t,()=>new Response("x".repeat(16385),{status:429,headers:{"Retry-After":"8"}}));
   await assert.rejects(ask("models"),e=>e instanceof C.RateLimit&&e.kind==="UNKNOWN"&&e.remaining()===8);
 });
+
+test("text blocks accepted, hidden reasoning ignored, no truncation or API token echo",async t=>{
+  const reply=(content,finish_reason="stop")=>Response.json({choices:[{message:{content},finish_reason}]});
+  const fn=fake(t,()=>reply([{type:"reasoning",text:"skip"},{type:"text",text:"<think>ignored</think>"},
+    {type:"text",text:'{"id":7,"target":"source.ip","reason":"对照来源"}'}]));
+  assert.deepEqual(await ask("review"),{suggestions:[{id:7,target:"source.ip",reason:"对照来源"}]});
+  fn.mock.mockImplementation(()=>reply("建议保留地址字段","length"));
+  await assert.rejects(ask("review"),/截断/);
+  fn.mock.mockImplementation(()=>reply(profile.token));
+  await assert.rejects(ask("review"),/敏感/);
+  assert.equal(fn.mock.callCount(),3);
+});
+
+test("502 is a gateway error, no automatic second call or raw message",async t=>{
+  const fn=fake(t,()=>new Response("upstream-error DEMO-ONLY",{status:502}));
+  await assert.rejects(ask("review"),e=>/502.*网关/.test(e.message)&&!e.message.includes("DEMO-ONLY"));
+  assert.equal(fn.mock.callCount(),1);
+});

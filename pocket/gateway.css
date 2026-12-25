@@ -69,3 +69,55 @@
 #connection.untested{color:#98611b}
 #settingsPanel .modelNote{font-size:12px;line-height:1.6}
 @media(max-width:630px){#modal:has(#settingsPanel) #modalbody{padding:12px 14px}#settingsPanel{gap:12px}.keyRow button{padding:8px}.connectionBar span{font-size:10px}}
+
+/* Advice comparison and explicit review requests */
+#coachBar{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:13px 18px;color:#335564;background:#fff;border:1px solid var(--line);border-left:4px solid #159180;border-radius:11px;margin:16px 0 0;font-size:13px;line-height:1.6}
+#coachBar[hidden]{display:none}
+#coachBar b{color:#096a61;margin-right:16px}
+.coachTools{display:flex;align-items:center;gap:12px;flex-shrink:0}
+#modal:has(.guideResult,.requestGuide,.startGuide){width:min(720px,95vw);max-height:94vh;scroll-padding-block:60px 78px}
+#modal:has(.guideResult,.requestGuide,.startGuide) .panelTitle{min-height:54px;padding-block:9px;z-index:2}
+.guideResult,.startGuide,.requestGuide{display:grid;gap:12px;grid-template-columns:minmax(0,1fr);font-size:14px;line-height:1.6}
+.guideResult small,.requestGuide small,.goalSwitch small{font-size:12px;color:#516b76;display:block;line-height:1.6}
+.goalSwitch{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.goalSwitch button{white-space:normal;text-align:left;display:block;padding:11px 14px;border:1px solid #d2dfe1}
+.goalSwitch button[aria-pressed=true]{background:#eaf8f5;color:#09685e;border:1.5px solid #0e8979}
+.goalSwitch b{display:block;margin-bottom:3px;font-size:15px}
+.requestGuide .toSend{max-height:clamp(110px,36vh,340px)}
+.requestGuide .toSend label{padding-block:7px}
+.requestGuide .localTarget{font-size:12px;margin-left:auto;max-width:42%;color:#547180}
+.requestGuide .toSend code{margin-left:4px;width:52px;text-align:right;flex-shrink:0}
+.requestGuide .modelNote{padding:8px 13px;line-height:1.5}
+#purpose{font-size:13px}
+.guideIntro{font-size:13px;padding:13px;background:#eaf8f5;color:#225d58;border-radius:9px}
+.guideIntro p{margin-top:4px}
+.guideHead,.suggestHeading{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.guideHead{justify-content:space-between}
+.guideHead b{font-size:16px;color:#183340}
+.guideHead small{overflow-wrap:anywhere;margin-top:3px}
+.suggestion,.noteText{border:1px solid var(--line);border-radius:11px;padding:14px 16px;overflow-wrap:anywhere;background:#fff}
+.suggestion.candidate{border-color:#b0dbd1}
+.suggestion.candidate:has(:checked){background:#effbf8;border-color:#128f7c}
+.suggestHeading code{font:600 14px/1.5 var(--mono);color:#193849;overflow-wrap:anywhere;white-space:normal}
+.suggestHeading code:last-of-type{color:#09685e}
+.suggestHeading b{margin-left:auto;padding:3px 8px;font-size:12px;border-radius:6px;background:#eff3f6;color:#486376}
+.candidate .suggestHeading b{background:#def6ef;color:#066355}
+.blocked .suggestHeading b{background:#fff0dc;color:#934709}
+.suggestion p,.noteText p{margin-top:7px;white-space:pre-wrap}
+.suggestion strong{font-size:12px;margin-right:10px;color:#3d687a}
+.suggestion small,.noteText small{margin-top:8px;padding-top:7px;border-top:1px dashed var(--line)}
+.noteText p{line-height:1.85;font-size:14px}
+.guideBottom,.requestGuide>.configActions{position:sticky;bottom:0;background:white;padding:12px 0 13px;border-top:1px solid var(--line);margin-bottom:-12px;z-index:1}
+#applyError{color:#a13920;font-size:13px}
+#applyError:not(:empty){padding-bottom:7px}
+@media(max-width:680px){
+  #coachBar{align-items:flex-start;flex-direction:column;gap:3px;padding:10px 13px}
+  .goalSwitch button{padding:9px}
+  .requestGuide .configActions button,.guideBottom button{font-size:12px;padding-inline:8px}
+  #modal:has(.guideResult,.requestGuide,.startGuide) #modalbody{padding:12px}
+  .suggestHeading{gap:5px}
+  .suggestion{padding:12px}
+  .guideBottom .configActions,.requestGuide .configActions{gap:5px}
+  .requestGuide .toSend{max-height:28vh}
+  .configActions button{white-space:normal}
+}
