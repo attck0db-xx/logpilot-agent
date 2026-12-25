@@ -18,6 +18,14 @@ class Provider(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
+    def do_GET(self):
+        self.server.calls.append((self.path, self.headers.get("Authorization"), None))
+        self.send_response(self.server.status)
+        if self.server.status == 302:
+            self.send_header("Location", "/unexpected")
+        self.end_headers()
+        self.wfile.write(api.encode(self.server.catalog))
+
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         self.server.calls.append((self.path, self.headers.get("Authorization"), body))
@@ -44,6 +52,7 @@ def serving(server):
 def provider():
     mock = ThreadingHTTPServer(("127.0.0.1", 0), Provider)
     mock.calls, mock.status, mock.answer = [], 200, "OK"
+    mock.catalog = {"data": [{"id": "synthetic-mini"}, {"id": "demo-1"}]}
     return mock
 
 
@@ -53,7 +62,7 @@ def config(url, **kwargs):
 
 class Settings(unittest.TestCase):
     def test_presets(self):
-        for name in ("qwen", "openai", "local"):
+        for name in ("qiniu", "qwen", "openai", "local"):
             base = api.PRESETS[name]
             self.assertEqual(api.profile(config(base, provider=name)).url, base+"/chat/completions")
         with self.assertRaises(api.Notice):
@@ -110,6 +119,10 @@ class Settings(unittest.TestCase):
                 self.assertIn("Chrome/gateway.js", z.namelist())
                 manifest = json.loads(z.read("Chrome/manifest.json"))
                 self.assertEqual(manifest["host_permissions"], ["http://127.0.0.1/*"])
+                self.assertEqual(set(manifest["optional_host_permissions"]), {
+                    "https://api.qnaigc.com/*","https://api.openai.com/*","https://dashscope.aliyuncs.com/*"})
+                self.assertNotIn("content_scripts",manifest)
+                self.assertIn("Chrome/connector.js",z.namelist())
                 self.assertNotIn("SYNTHETIC_TOKEN_ONLY", z.read("LogPilot_Pocket_AI.py").decode())
 
 
@@ -123,6 +136,7 @@ class Relay(unittest.TestCase):
 
     def setUp(self):
         self.provider.calls.clear()
+        self.provider.catalog = {"data": [{"id": "synthetic-mini"}, {"id": "demo-1"}]}
         self.provider.status = 200
         self.provider.answer = "OK"
         self.items = [{"id": 3, "key": "srcip", "kind": "IP"}]
@@ -203,6 +217,32 @@ class Relay(unittest.TestCase):
         self.assertTrue(self.request(dict(action="forget", sid=sid))["ok"])
         self.assertFalse(self.request(dict(action="test", sid=sid))["ok"])
         self.assertFalse(self.provider.calls)
+
+    def test_list_without_model_no_chat(self):
+        result = self.request(dict(action="models", profile=config(self.url+"/chat/completions",model="")))
+        self.assertEqual(result["models"], ["demo-1","synthetic-mini"])
+        self.assertEqual(self.provider.calls,[("/v1/models","Bearer SYNTHETIC_TOKEN_ONLY",None)])
+
+    def test_list_by_session_excludes_untrusted_data(self):
+        sid=self.enable()
+        self.provider.catalog={"data":[{"id": x} for x in
+            ("demo-2","demo-2","invalid name","sk-synthetic","<img>","SYNTHETIC_TOKEN_ONLY",True)]}
+        self.assertEqual(self.request(dict(action="models",sid=sid))["models"],["demo-2"])
+        self.assertFalse(self.request(dict(action="models",sid=sid,items=self.items))["ok"])
+        self.assertEqual(len(self.provider.calls),1)
+
+    def test_list_no_fallback_or_redirect(self):
+        for status in (302,401,403,404,429,500):
+            self.provider.status=status
+            result=self.request(dict(action="models",profile=config(self.url)))
+            self.assertFalse(result["ok"])
+        self.assertEqual(len(self.provider.calls),6)
+        self.assertTrue(all(path=="/v1/models" for path, _, _ in self.provider.calls))
+
+    def test_list_missing_data(self):
+        for body in ([],{},{"data":[]},{"data":[None,{}]}):
+            self.provider.catalog=body
+            self.assertFalse(self.request(dict(action="models",profile=config(self.url)))["ok"])
 
 
 if __name__ == "__main__":

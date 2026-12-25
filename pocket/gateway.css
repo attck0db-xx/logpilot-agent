@@ -24,3 +24,34 @@
 .toSend b{font:13px var(--mono)}
 @media(max-width:780px){.local{display:none}.bar{height:auto;min-height:60px;flex-wrap:wrap;padding-block:10px}.bar .tools{gap:10px}.configGrid{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:470px){.bar{justify-content:center}.bar .tools{width:100%;justify-content:space-between}.configActions button{flex:1}}
+
+#modal:has(#settingsPanel){width:min(660px,94vw);max-height:94vh}
+#modal:has(#settingsPanel) .panelTitle{z-index:1;min-height:55px;padding-block:10px}
+#modal:has(#settingsPanel) .panelTitle h2{font-size:18px}
+#modal:has(#settingsPanel) #modalbody{padding:16px 22px 19px}
+#settingsPanel{gap:14px;line-height:1.5}
+#settingsPanel .connectionBar{min-height:34px;margin-top:-4px}
+.connectionBar strong{display:flex;align-items:center;gap:7px;color:#5f7480}
+.connectionBar strong:before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+.connectionBar .success{color:var(--accent)}
+.connectionBar .failed{color:#b53628}
+.connectionBar span{font:12px var(--mono);color:var(--muted)}
+#settingsPanel .keyRow{display:flex;align-items:flex-end;gap:10px;min-width:0}
+.keyRow label{flex:1;min-width:0}
+.keyRow button{min-height:40px}
+#keyHint,#idHint,#endpoint{font-size:12px}
+#settingsPanel #base[readonly]{height:35px}
+#settingsPanel #catalog{border:1px solid #bddbd5;background:#fcfefd;padding:9px;border-radius:10px;margin-top:-7px}
+#settingsPanel #searchModels{height:34px}
+#modelOptions{display:grid;grid-template-columns:minmax(0,1fr);max-height:147px;overflow:auto;gap:2px;padding-top:5px}
+#modelOptions button{justify-content:flex-start;text-align:left;font:12px/1.55 var(--mono);white-space:normal;overflow-wrap:anywhere;display:block;padding:7px 10px;border:0}
+#modelOptions [aria-pressed=true]{color:var(--accent);background:var(--pale);font-weight:700}
+#modelOptions button:hover{background:#e6f5f2}
+#settingsPanel .configActions{padding-block:12px;border-top:1px solid var(--line);position:sticky;bottom:0;background:white;margin-bottom:-9px}
+#modal:has(#settingsPanel){scroll-padding-block:60px 77px}
+#modalbody .reviewTools{flex-wrap:wrap;gap:4px 15px}
+#apiMessage{padding:8px 10px;border-radius:8px;background:#e8f7f0}
+#apiMessage.problem{background:#fff2ea}
+#connection.untested{color:#98611b}
+#settingsPanel .modelNote{font-size:12px;line-height:1.6}
+@media(max-width:630px){#modal:has(#settingsPanel) #modalbody{padding:12px 14px}#settingsPanel{gap:12px}.keyRow button{padding:8px}.connectionBar span{font-size:10px}}

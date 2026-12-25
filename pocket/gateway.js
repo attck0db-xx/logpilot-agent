@@ -1,147 +1,265 @@
 "use strict";
-// The offline edition does not load this module. The only browser destination is loopback.
 function PocketGateway({$,esc,dialog,notify,aiInputs,showSuggestions,all}){
-  const extension=location.protocol==="chrome-extension:";
+  const C=PocketConnector, providers=C.providers;
+  const extension=Boolean(globalThis.chrome?.runtime?.id);
   const api=extension?"http://127.0.0.1:18765/api":"/api";
-  const presets={
-    qwen:["通义千问 · 百炼（北京）","https://dashscope.aliyuncs.com/compatible-mode/v1","qwen-plus"],
-    openai:["OpenAI · GPT","https://api.openai.com/v1","gpt-5-mini"],
-    local:["本机 · Ollama","http://127.0.0.1:11434/v1","qwen3:4b"],
-    custom:["自定义 · OpenAI 兼容","",""]
-  };
-  let live=null, pending=null, gen=0;
-  const localReview=$("ai").onclick;
-  const label=$("connection");
-  const status=(text,bad=false)=>{
-    if(!$("apiMessage"))return;
-    $("apiMessage").textContent=text;
-    $("apiMessage").classList.toggle("problem",bad);
-  };
+  const targets=Pocket.names.filter(n=>!n.startsWith("log.syslog."));
+  const localReview=$("ai").onclick, label=$("connection");
+  const TTL=30*60*1000;
+  let live=null,pending=null,gen=0,expiry;
+  function status(text,bad=false){
+    const box=$("apiMessage");
+    if(!box)return;
+    box.textContent=text;
+    box.classList.toggle("problem",bad);
+    if(text&&box.closest("#settingsPanel"))box.scrollIntoView({block:"nearest"});
+  }
   function stop(){
     gen++;
     pending?.abort();pending=null;
     if($("secret"))$("secret").value="";
   }
-  $("modal").addEventListener("close", stop);
-  const opts=(data)=>({method:"POST",headers:{"Content-Type":"application/json","X-Pocket":"1"},
+  $("modal").addEventListener("close",stop);
+  const opts=data=>({method:"POST",headers:{"Content-Type":"application/json","X-Pocket":"1"},
     body:JSON.stringify(data),credentials:"omit",redirect:"error",referrerPolicy:"no-referrer",cache:"no-store"});
-  function discard(sid){
-    if(sid)fetch(api,{...opts({action:"forget",sid}),keepalive:true}).catch(()=>{});
+  function discard(session){
+    if(!session)return;
+    if(session.direct)session.profile.token="";
+    if(session.sid)fetch(api,{...opts({action:"forget",sid:session.sid}),keepalive:true}).catch(()=>{});
+  }
+  function updateLabel(){
+    label.textContent=live?(live.verified?"已连通":"待验证")+" · "+live.model:"仅本地";
+    label.title=live?(live.direct?"浏览器直连":"本机助手")+" · "+live.model:"仅在本地分析";
+    $("settings").classList.toggle("configured",!!live);
+    label.classList.toggle("untested",!!live&&!live.verified);
   }
   function clear(){
-    stop();discard(live?.sid);live=null;
-    label.textContent="仅本地";$("settings").classList.remove("configured");
+    clearTimeout(expiry);stop();discard(live);live=null;updateLabel();
+  }
+  function expire(){
+    if(!live)return;
+    if(live.until>Date.now()){arm(live.until-Date.now());return;}
+    clear();
+    if($("modal").open)$("modal").close();
+    notify("模型会话已过期，已切回本地分析。");
+  }
+  function arm(delay){clearTimeout(expiry);expiry=setTimeout(expire,delay);}
+  function touch(){
+    if(live){live.until=Date.now()+TTL;arm(TTL);}
   }
   window.addEventListener("pagehide",clear);
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden)expire();});
   $("wipe").addEventListener("click",clear);
 
-  async function request(data){
-    const controller=new AbortController();
-    pending=controller;
-    const timer=setTimeout(()=>controller.abort(),42000);
+  async function relay(data,signal){
     let reply;
     try{
-      const response=await fetch(api,{...opts(data),signal:controller.signal});
+      const response=await fetch(api,{...opts(data),signal});
       if(!response.ok)throw Error();
       reply=await response.json();
     }catch{
-      throw Error(controller.signal.aborted?"请求超时或已取消。":"本机助手不可用。请先运行 LogPilot_Pocket_AI.py，再重新配置。");
-    }finally{
-      if(pending===controller)pending=null;
-      clearTimeout(timer);
+      throw Error(signal.aborted?"请求超时或已取消。":
+        "本机助手未响应。请启动 1.3 版 LogPilot_Pocket_AI.py 并保持运行。"+(extension?"七牛云、百炼和 OpenAI 也可改用浏览器直连。":""));
     }
     if(!reply?.ok)throw Error(reply?.error||"本机接口返回异常。");
     return reply;
   }
-
+  async function request(action,conf,items){
+    if(action!=="models"&&conf.provider==="qiniu"&&conf.model===C.freeId&&!C.activeFree()){
+      throw Error("当前不在七牛云该模型的活动期内，请重新获取模型并核对费用。");
+    }
+    const control=new AbortController();
+    pending=control;
+    const timer=setTimeout(()=>control.abort(),42000);
+    try{
+      if(conf.direct)return await C.direct(conf.profile,action,items,targets,control.signal);
+      const auth=conf.sid?{sid:conf.sid}:{profile:conf.profile};
+      return await relay({action,...auth,...(items?{items}:{})},control.signal);
+    }finally{
+      if(pending===control)pending=null;
+      clearTimeout(timer);
+    }
+  }
   function settings(){
     stop();
-    const start=live?.provider||"qwen";
-    const option=Object.entries(presets).map(([k,p])=>`<option value="${k}" ${k===start?"selected":""}>${p[0]}</option>`).join("");
-    dialog("模型接口设置",`<div id="settingsPanel">
-      <div class="connectionBar"><strong>${live?"会话已启用":"默认仅在本机处理"}</strong>
+    const start=live?.provider||"qiniu";
+    const options=Object.entries(providers).map(([k,p])=>`<option value="${k}" ${k===start?"selected":""}>${p.name}</option>`).join("");
+    dialog("模型设置",`<div id="settingsPanel">
+      <div class="connectionBar"><strong id="state" role="status"></strong>
         ${live?'<button class="text" id="forget">断开并清除令牌</button>':'<span>Chat Completions</span>'}</div>
-      <div class="configGrid"><label>服务商<select id="provider">${option}</select></label>
-      <label>模型 ID<input id="modelId" autocomplete="off" spellcheck="false" placeholder="填写网关提供的模型名" maxlength="160"></label></div>
+      <div class="configGrid"><label>服务商<select id="provider">${options}</select></label>
+      <label>连接方式<select id="route"><option value="direct">浏览器直连 · 无需 Python</option><option value="relay">本机助手 · Python</option></select></label></div>
       <label>接口地址 · Base URL<input id="base" type="url" autocapitalize="off" autocomplete="off" spellcheck="false" maxlength="512" placeholder="https://gateway.example.com/v1"></label>
       <small id="endpoint"></small>
-      <label>API Key / 令牌<input id="secret" type="password" autocomplete="off" spellcheck="false" maxlength="4096" placeholder="只填令牌，不含 Bearer"></label>
+      <div class="keyRow"><label>API Key / 令牌<input id="secret" type="password" autocomplete="off" spellcheck="false" maxlength="4096" placeholder="只填完整令牌，不含 Bearer"></label>
+      <button id="getModels" class="accent">获取模型</button></div>
       <small id="keyHint"></small>
-      <div class="modelNote">启用仅在本机暂存配置。测试会向所选地址发送一条固定请求，不带日志，可能产生 API 费用。请只连接你信任且获准使用的服务。</div>
+      <div class="keyRow" id="modelRow"><label>模型 ID<input id="modelId" autocomplete="off" spellcheck="false" placeholder="获取后选择，或手动填入模型 ID" maxlength="160"></label>
+      <button id="chooseModel" aria-expanded="false" aria-controls="catalog" hidden>选择模型 ▾</button></div>
+      <div id="catalog" hidden><input id="searchModels" type="search" autocomplete="off" placeholder="搜索模型 ID" aria-label="搜索模型 ID"><div id="modelOptions" role="group" aria-label="模型列表"></div></div>
+      <small id="idHint"></small>
+      <div class="modelNote" id="dataNote"></div>
       <div id="apiMessage" role="status"></div>
       <div class="configActions"><button id="testConnection">测试连接</button><button id="enable" class="primary">本次启用</button></div>
     </div>`);
-    const provider=$("provider"),base=$("base"),model=$("modelId"),secret=$("secret");
-    const test=$("testConnection"),enable=$("enable");
-    let editing=!live;
-    function showDestination(){
-      const u=base.value.trim().replace(/\/+$/,"");
-      let full="";
-      try{
-        const url=new URL(u);
-        if(url.username||url.password||url.hash||url.search||!["http:","https:"].includes(url.protocol))throw Error();
-        full=url.origin+(url.pathname==="/" ? "/v1" : url.pathname);
-        if(!full.endsWith("/chat/completions"))full+="/chat/completions";
-      }catch{}
-      $("endpoint").textContent=full?"请求地址　"+full:"填写 Base URL 或完整 /chat/completions 地址。禁止 URL 内携带密钥。";
-      $("keyHint").textContent=!editing?"本次会话已配置。任何修改都需重新确认令牌。":
-        provider.value==="qwen"?"使用北京地域 API Key。其他地域请选择自定义并填写控制台提供的地址。":
-        provider.value==="local"?"本机服务未启用鉴权时留空。模型 ID 请按实际已安装名称填写。":
-        provider.value==="openai"?"使用 OpenAI API Key。ChatGPT 订阅与 API 分开计费。":"无鉴权网关可留空。远程地址仅支持 HTTPS。";
-      secret.placeholder=editing?"只填令牌，不含 Bearer":"已保存在本机进程内存中，令牌不回显";
-      enable.textContent=editing?"本次启用":"完成";
+    const provider=$("provider"),route=$("route"),base=$("base"),model=$("modelId"),secret=$("secret");
+    const test=$("testConnection"),enable=$("enable"),get=$("getModels"),pick=$("chooseModel"),search=$("searchModels");
+    const state=(text,kind="")=>{$("state").textContent=text;$("state").className=kind;};
+    const current=()=>providers[provider.value];
+    const isDirect=()=>extension&&route.value==="direct";
+    let verified=!!live?.verified,editing=!live,reuse=!!live,ids=[];
+    const active=()=>live&&!editing;
+    function resetState(){
+      verified=false;state("待测试");status("");
+    }
+    function listOpen(open){
+      $("catalog").hidden=!open;pick.setAttribute("aria-expanded",String(open));
+      if(open){search.value="";filterModels();search.focus();}
+    }
+    function clearList(){
+      ids=[];pick.hidden=true;listOpen(false);
+      $("modelOptions").replaceChildren();search.value="";
+    }
+    function filterModels(){
+      const q=search.value.trim().toLowerCase(),box=$("modelOptions");
+      const hits=ids.filter(id=>id.toLowerCase().includes(q));
+      const nodes=hits.map(id=>{
+        const b=document.createElement("button");
+        b.type="button";b.textContent=id;b.dataset.model=id;
+        b.setAttribute("aria-pressed",String(model.value===id));
+        b.onclick=()=>{model.value=id;model.oninput();listOpen(false);model.focus();};
+        return b;
+      });
+      box.replaceChildren(...nodes);
+      if(!hits.length)box.textContent="未找到匹配项。可换个关键词或手动输入 ID。";
+    }
+    function modelHint(){
+      const free=provider.value==="qiniu"&&model.value.trim()===C.freeId;
+      $("idHint").textContent=free?(C.activeFree()?"七牛云限时模型 · 至 2026-12-31（北京时间），需实名及可用活动额度。":"该活动已结束，请重新获取模型。"):
+        ids.length?"已读取 "+ids.length+" 个 ID。请选择支持文本对话的模型，具体权限和费用以服务商为准。":
+        "填写模型的 API 名称，不能填密钥备注。未提供列表的网关可手动输入。";
+    }
+    function describe(){
+      const d=isDirect();
+      try{$("endpoint").textContent="对话请求　"+C.urls(base.value.trim()).chat;}
+      catch{$("endpoint").textContent="请核对接口地址，不要在地址中填写密钥。";}
+      $("keyHint").textContent=reuse?"此会话已有令牌，输入新令牌可替换。":
+        provider.value==="qiniu"?"填入七牛云完整密钥，再点「获取模型」。列表查询不发送日志。":
+        provider.value==="qwen"?"请使用百炼北京地域密钥，其他地域可用自定义地址。":
+        provider.value==="openai"?"使用 OpenAI API Key，API 独立计费。":
+        "仅无鉴权的受信网关可留空。请先启动本机助手。";
+      $("dataNote").textContent=(d?"直连仅向所选站点申请权限，令牌仅在当前页面暂存。":
+        "请先运行 Python 助手，令牌由本机进程暂存。")+
+        "测试发送固定短句，可能计费。本次启用不会自动发送日志。";
+      secret.placeholder=reuse?"本次已配置 · 不回显":"只填令牌，不带 Bearer";
+      pick.hidden=!ids.length;
+      enable.textContent=active()?"完成":"本次启用";
+      modelHint();
     }
     function fill(){
-      const [,url,id]=presets[provider.value];
-      base.value=editing?url:live.endpoint;
-      model.value=editing?id:live.model;
+      const p=current();
+      base.value=active()?live.base:p.url;
       base.readOnly=provider.value!=="custom";
-      secret.value="";status("");showDestination();
+      model.value=active()?live.model:p.model;
+      secret.value="";clearList();
+      route.options[0].disabled=!extension||!p.direct;
+      route.disabled=!extension||!p.direct;
+      route.value=(active()?live.direct:extension&&p.direct)?"direct":"relay";
+      if(live&&!editing)state(verified?"已连通 · 本次会话":"已启用 · 未验证",verified?"success":"");
+      else resetState();
+      describe();
     }
-    provider.onchange=()=>{editing=true;fill();};
-    base.oninput=()=>{editing=true;secret.value="";status("");showDestination();};
-    model.oninput=secret.oninput=()=>{editing=true;status("");showDestination();};
+    function invalidate(){
+      editing=true;reuse=false;secret.value="";clearList();resetState();
+    }
+    provider.onchange=()=>{invalidate();fill();};
+    route.onchange=base.oninput=()=>{invalidate();describe();};
+    secret.oninput=()=>{editing=true;reuse=false;clearList();resetState();describe();};
+    model.oninput=()=>{
+      editing=true;
+      if(!isDirect()&&reuse){
+        reuse=false;secret.value="";
+      }
+      resetState();describe();
+    };
+    search.oninput=filterModels;
+    pick.onclick=()=>listOpen($("catalog").hidden);
     fill();
-    if($("forget"))$("forget").onclick=()=>{clear();$("modal").close();notify("已切回本地处理");};
-    async function perform(action){
-      if(action==="enable"&&!editing){$("modal").close();return;}
-      const me=gen, switching=editing;
-      const args=editing?{profile:{provider:provider.value,url:base.value.trim(),model:model.value.trim(),token:secret.value.trim()}}:{sid:live.sid};
-      for(const x of [test,enable,provider,base,model,secret])x.disabled=true;
-      status(action==="test"?"正在发送固定测试请求…":"正在建立本机会话…");
-      try{
-        const reply=await request({action,...args});
-        if(me!==gen){if(reply.sid)discard(reply.sid);return;}
-        if(action==="test"){
-          status(switching?"连接成功。点击「本次启用」后即可复核字段。":"连接成功。当前接口可用。");
-        }else{
-          discard(live?.sid);
-          live={provider:provider.value,sid:reply.sid,endpoint:reply.endpoint,model:reply.model};
-          secret.value="";label.textContent="API · "+live.model;
-          $("settings").classList.add("configured");$("modal").close();
-          notify("已启用。点击 AI 复核，再确认发送的字段。");
-        }
-      }catch(e){if(me===gen)status(e.message,true);}
-      finally{for(const x of [test,enable,provider,base,model,secret])x.disabled=false;}
+    if($("forget"))$("forget").onclick=()=>{clear();$("modal").close();notify("令牌已清除，已切回本地分析");};
+    function config(action){
+      if(active())return live;
+      const direct=isDirect();
+      const profile={provider:provider.value,url:base.value.trim(),model:model.value.trim(),
+        token:reuse&&direct&&live?.direct?live.profile.token:secret.value.trim()};
+      const endpoints=C.validate(profile,action!=="models",direct);
+      return {direct,profile,provider:profile.provider,model:profile.model,base:profile.url,endpoint:endpoints.chat};
     }
+    async function perform(action){
+      if(action==="enable"&&active()){$("modal").close();return;}
+      if(live&&live.until<=Date.now()){expire();return;}
+      const me=gen;
+      const fields=[test,enable,get,pick,provider,base,model,secret,route].filter(x=>!x.disabled);
+      const startTime=performance.now();
+      listOpen(false);
+      try{
+        const conf=config(action);
+        fields.forEach(x=>x.disabled=true);
+        status(action==="test"?"正在测试对话接口…":action==="models"?"正在读取模型 ID…":"正在建立会话…");
+        const reply=action==="enable"&&conf.direct?{}:await request(action,conf);
+        if(me!==gen){if(reply.sid)discard(reply);return;}
+        if(conf===live)touch();
+        if(action==="models"){
+          ids=C.models({data:reply.models.map(id=>({id}))},conf.profile?.token||"");
+          const offer=provider.value==="qiniu"&&C.activeFree()&&ids.includes(C.freeId);
+          if(offer){
+            ids=[C.freeId,...ids.filter(id=>id!==C.freeId)];
+            if(!model.value.trim()){model.value=C.freeId;model.oninput();}
+          }
+          describe();listOpen(true);
+          status("已读取 "+ids.length+" 个模型。选择后点「测试连接」。");
+        }else if(action==="test"){
+          verified=true;
+          if(conf===live){live.verified=true;updateLabel();}
+          state("已连通 · "+Math.round(performance.now()-startTime)+" ms","success");
+          status(active()?"连接成功，会话可用。":"连接成功。点击「本次启用」即可复核字段。");
+        }else{
+          const next={provider:conf.provider,base:conf.base,model:conf.model,endpoint:conf.endpoint,direct:conf.direct,verified};
+          if(conf.direct)next.profile=conf.profile;
+          else{if(!reply.sid)throw Error("本机会话创建失败。");next.sid=reply.sid;}
+          discard(live);live=next;touch();updateLabel();secret.value="";
+          $("modal").close();notify("本次已启用。打开「AI 复核」选择发送字段。");
+        }
+      }catch(e){
+        if(me===gen){
+          if(action==="test"){
+            verified=false;
+            if(active()){live.verified=false;updateLabel();}
+          }
+          state(action==="models"?"列表获取失败":"请检查配置","failed");
+          status(e.message+(action==="models"?" 也可以手动输入模型 ID。":""),true);
+        }
+      }finally{fields.forEach(x=>x.disabled=false);}
+    }
+    get.onclick=()=>perform("models");
     test.onclick=()=>perform("test");
     enable.onclick=()=>perform("enable");
   }
   $("settings").onclick=settings;
 
   $("ai").onclick=async()=>{
+    if(live&&live.until<=Date.now()){expire();return;}
     if(!live){
       await localReview();
       if($("modal").open&&$("runai")){
         const go=document.createElement("button");
-        go.textContent="配置 Qwen、GPT 或企业接口";go.onclick=settings;$("modalbody").append(go);
+        go.textContent="配置七牛云、Qwen、GPT 或企业接口";go.onclick=settings;$("modalbody").append(go);
       }
       return;
     }
     const items=aiInputs(),conf=live,me=++gen;
-    dialog("AI 复核 · 确认发送范围",`<div class="modelNote"><b>${esc(conf.model)}</b><br>${esc(conf.endpoint)}</div>
+    dialog("AI 复核 · 确认发送范围",`<div class="modelNote"><b>${esc(conf.model)}</b> · ${conf.direct?"浏览器直连":"本机助手"} · ${conf.verified?"已连通":"未验证"}<br>${esc(conf.endpoint)}</div>
       <p>只发送勾选项的编号、原始键名和类型，以及固定的映射要求与允许目标。日志值、正文和自定义映射不会发送。请排除内部敏感键名。</p>
-      <div class="row"><button class="text" id="selectNone">取消全选</button><button class="text" id="restore">恢复推荐</button></div>
+      <div class="row reviewTools"><button class="text" id="unmapped">仅选待确认</button><button class="text" id="restore">恢复推荐</button><button class="text" id="selectNone">取消全选</button></div>
       <div class="toSend">${items.map(i=>`<label><input type="checkbox" data-send="${i.id}" ${(all()[i.id].defaultPick && all()[i.id].selected)?"checked":""}>
       <b>${esc(i.key)}</b><code>${i.kind}</code></label>`).join("")||"没有适合复核的字段。"}</div>
       <div id="apiMessage" role="status"></div>
@@ -153,21 +271,26 @@ function PocketGateway({$,esc,dialog,notify,aiInputs,showSuggestions,all}){
       submit.disabled=n===0;
     }
     function reset(keep){checks.forEach(c=>c.checked=keep&&all()[Number(c.dataset.send)].defaultPick&&all()[Number(c.dataset.send)].selected);update();}
+    const uncertain=items.map(i=>["待确认","近邻建议"].includes(all()[i.id].tag));
+    $("unmapped").disabled=!uncertain.some(Boolean);
+    $("unmapped").onclick=()=>{checks.forEach((c,n)=>c.checked=uncertain[n]);update();};
     $("selectNone").onclick=()=>reset(false);$("restore").onclick=()=>reset(true);
     $("back").onclick=settings;
     checks.forEach(c=>c.onchange=update);update();
     submit.onclick=async()=>{
+      if(!live||live!==conf||live.until<=Date.now()){expire();return;}
       const fields=chosen();
       if(!fields.length||me!==gen)return;
-      const controls=[submit,$("selectNone"),$("restore"),$("back"),...checks];
+      const controls=[submit,$("selectNone"),$("restore"),$("unmapped"),$("back"),...checks].filter(x=>!x.disabled);
       controls.forEach(x=>x.disabled=true);
       status("请求已提交。返回后仍需逐项确认，关闭窗口不撤回已发请求。");
       try{
-        const response=await request({action:"review",sid:conf.sid,items:fields});
+        const response=await request("review",conf,fields);
         if(me!==gen)return;
+        live.verified=true;touch();updateLabel();
         showSuggestions(fields,response.suggestions);
       }catch(e){
-        if(me===gen)status(e.message,true);
+        if(me===gen){live.verified=false;updateLabel();status(e.message,true);}
       }finally{controls.forEach(x=>x.disabled=false);}
     };
   };

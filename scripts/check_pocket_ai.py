@@ -25,6 +25,9 @@ def check(pw, executable, url, upstream):
     click = page.click
     key = "TEMPORARY_DEMO_ONLY"
     click("#settings")
+    assert page.input_value("#provider") == "qiniu"
+    assert page.input_value("#route") == "relay"
+    page.select_option("#provider", "qwen")
     assert page.input_value("#modelId") == "qwen-plus"
     page.fill("#secret", key)
     page.select_option("#provider", "openai")
@@ -32,9 +35,13 @@ def check(pw, executable, url, upstream):
     assert page.input_value("#base") == "https://api.openai.com/v1"
     page.select_option("#provider", "custom")
     page.fill("#base", f"http://127.0.0.1:{upstream.server_port}/v1")
-    page.fill("#modelId", "synthetic-mini")
     page.fill("#secret", key)
     assert upstream.calls == []
+    click("#getModels")
+    click('[data-model="synthetic-mini"]')
+    assert page.input_value("#modelId")=="synthetic-mini"
+    assert upstream.calls==[("/v1/models","Bearer "+key,None)]
+    upstream.calls.clear()
     click("#testConnection")
     expect(see("#apiMessage")).to_contain_text("连接成功")
     assert len(upstream.calls) == 1

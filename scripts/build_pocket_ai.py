@@ -10,22 +10,26 @@ else:
     from build_pocket import ROOT, UI, icon
 
 
+DIRECT_HOSTS = ("https://api.qnaigc.com", "https://dashscope.aliyuncs.com", "https://api.openai.com")
+CONNECT = "http://127.0.0.1:18765 " + " ".join(DIRECT_HOSTS)
+
+
 def assets_for(extension):
     files = {name: (UI / name).read_text(encoding="utf-8") for name in
-             ("index.html", "engine.js", "ui.js", "gateway.js", "pocket.css", "gateway.css")}
-    dest = "http://127.0.0.1:18765" if extension else "'self'"
+             ("index.html", "engine.js", "ui.js", "connector.js", "gateway.js", "pocket.css", "gateway.css")}
+    dest = CONNECT if extension else "'self'"
     files["index.html"] = (files["index.html"]
         .replace("connect-src 'none'", "connect-src " + dest)
         .replace("<title>LogPilot Pocket", "<title>LogPilot Pocket AI")
         .replace("</head>", '<link rel="stylesheet" href="gateway.css">\n</head>')
         .replace(" 本地处理</span>", ' <span id="connection">仅本地</span></span>'
                  '<button id="settings"><i data-icon="stars"></i>模型设置</button>')
-        .replace('<script src="ui.js">', '<script src="gateway.js"></script>\n<script src="ui.js">')
-        .replace("Pocket　/　1.2", "Pocket AI　/　1.2")
+        .replace('<script src="ui.js">', '<script src="connector.js"></script>\n<script src="gateway.js"></script>\n<script src="ui.js">')
+        .replace("Pocket　/　1.3", "Pocket AI　/　1.3")
         .replace("无服务端 · 不保存历史 · 分享前请检查自定义键名", "日志在本地解析 · API 复核单独确认 · 清空会断开模型"))
     files["ui.js"] = (files["ui.js"]
         .replace("不会自动下载模型、上传日志或调用云端服务。",
-                 "配置 API 后，点「AI 复核」可核对本次发送的字段。日志原文和字段值不进入请求。"
+                 "点「模型设置」选择服务商，填入 Key 后获取或手填模型 ID，测试并启用。扩展可直连七牛云、百炼北京和 OpenAI。点「AI 复核」核对本次发送的字段。日志原文和字段值不进入请求。"
                  "接口测试会发出固定请求，可能计费。键名可能敏感，复核前请先检查。"
                  "清空会同时断开模型。刷新后需重新配置，会话闲置 30 分钟过期。")
         .replace("仅限本机", "本机模式")
@@ -46,10 +50,11 @@ def build(out):
     (out / "LogPilot_Pocket_AI.py").write_bytes(code)
     manifest = json.loads((UI/"manifest.json").read_text(encoding="utf-8"))
     manifest.update(name="LogPilot Pocket AI · Syslog 字段助手",
-                    description="直接查看事件重点或先脱敏再分析。可通过本机 Python 助手复核选中的字段名和类型。",
-                    host_permissions=["http://127.0.0.1/*"])
+                    description="直接查看事件重点或先脱敏再分析。可直连七牛云、百炼北京及 OpenAI，支持本机助手。",
+                    host_permissions=["http://127.0.0.1/*"],
+                    optional_host_permissions=[origin+"/*" for origin in DIRECT_HOSTS])
     csp = manifest["content_security_policy"]
-    csp["extension_pages"] = csp["extension_pages"].replace("connect-src 'none'", "connect-src http://127.0.0.1:18765")
+    csp["extension_pages"] = csp["extension_pages"].replace("connect-src 'none'", "connect-src "+CONNECT)
     files = {"LogPilot_Pocket_AI.py": code,
              "Start_Mac.command": b'#!/bin/sh\ncd "$(dirname "$0")" || exit 1\npython3 LogPilot_Pocket_AI.py\n',
              "Start_Windows.cmd": b'@echo off\r\ncd /d "%~dp0"\r\nwhere py >nul 2>&1\r\nif errorlevel 1 (python LogPilot_Pocket_AI.py) else (py -3 LogPilot_Pocket_AI.py)\r\npause\r\n',
@@ -62,7 +67,7 @@ def build(out):
         files[f"Chrome/icon{n}.png"] = icon(n)
     with ZipFile(out / "LogPilot_Pocket_AI.zip", "w") as archive:
         for name, data in files.items():
-            meta = ZipInfo(name, (2026, 12, 24, 0, 0, 0))
+            meta = ZipInfo(name, (2026, 12, 25, 0, 0, 0))
             meta.create_system = 3
             meta.external_attr = (0o100755 if name.endswith(".command") else 0o100644) << 16
             archive.writestr(meta, data, compress_type=ZIP_DEFLATED)

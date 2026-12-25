@@ -23,6 +23,7 @@ TTL = 30 * 60
 # The builder embeds the release page at this marker for single-file use.
 BUNDLE = None
 PRESETS = {
+    "qiniu": "https://api.qnaigc.com/v1",
     "openai": "https://api.openai.com/v1",
     "qwen": "https://dashscope.aliyuncs.com/compatible-mode/v1",
     "local": "http://127.0.0.1:11434/v1",
@@ -77,7 +78,7 @@ def endpoint(url):
     check(parts.scheme == "https" or local, "远程模型必须使用 HTTPS。")
     check(not (local and port == PORT), "请填写模型服务地址，不要填写 Pocket 本机地址。")
     base = parts.path.rstrip("/")
-    check(not base.endswith(("/responses", "/completions", "/messages")) or base.endswith("/chat/completions"),
+    check(not base.endswith(("/responses", "/completions", "/messages", "/models")) or base.endswith("/chat/completions"),
           "仅支持 Chat Completions，请填写 Base URL 或完整接口地址。")
     if not base:
         base = "/v1"
@@ -86,14 +87,19 @@ def endpoint(url):
     return parts._replace(path=base).geturl()
 
 
-def profile(data):
+def model_id(value):
+    return (isinstance(value, str) and not value.lower().startswith("sk-")
+            and bool(re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_./:@+-]{0,159}", value)))
+
+
+def profile(data, *, listing=False):
     required = {"provider", "url", "model", "token"}
     check(isinstance(data, dict) and set(data) == required and all(isinstance(v, str) for v in data.values()))
     provider, model, token = data["provider"], data["model"].strip(), data["token"].strip()
     url = endpoint(data["url"].strip())
     check(provider == "custom" or (provider in PRESETS and url == endpoint(PRESETS[provider])),
           "预设地址与服务商不一致。自有网关请选择自定义。")
-    check(re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_./:@+-]{0,159}", model), "请填写正确的模型 ID。")
+    check(listing or (model_id(model) and model != token), "请填写正确的模型 ID。不要填写密钥。")
     check(not token or re.fullmatch(r"[\x21-\x7e]{1,4096}", token), "令牌中不能包含空格或换行，请勿填写 Bearer 前缀。")
     check(token or provider in ("custom", "local"), "此服务商需要 API Key。")
     return Profile(url, model, token)
@@ -113,19 +119,27 @@ def items_checked(items):
     return items
 
 
-def ask(config, messages):
+def exchange(config, messages=None):
     """Send one direct request, without environment proxies, redirects, retries or response logging."""
     parsed = urlsplit(config.url)
     headers = {"Content-Type": "application/json", "Accept": "application/json"}
     if config.token:
         headers["Authorization"] = "Bearer " + config.token
-    body = encode({"model": config.model, "messages": messages, "stream": False})
+    listing = messages is None
+    limit = 2 * 1024 * 1024 if listing else MAX_RESPONSE
+    path = parsed.path
+    if listing:
+        path = path.removesuffix("/chat/completions") + "/models"
+        body = None
+        del headers["Content-Type"]
+    else:
+        body = encode({"model": config.model, "messages": messages, "stream": False})
     if parsed.scheme == "https":
         conn = http.client.HTTPSConnection(parsed.hostname, parsed.port, timeout=35, context=ssl.create_default_context())
     else:
         conn = http.client.HTTPConnection(parsed.hostname, parsed.port, timeout=35)
     try:
-        conn.request("POST", parsed.path, body, headers)
+        conn.request("GET" if listing else "POST", path, body, headers)
         response = conn.getresponse()
         status = response.status
         if 300 <= status < 400:
@@ -134,11 +148,20 @@ def ask(config, messages):
             raise Notice({400: "请求不兼容，请核对模型及 Chat Completions 协议。",
                           401: "认证失败，请检查令牌、服务商及地域。",
                           403: "无权限，请检查服务商、地域和模型授权。",
-                          404: "接口或模型不存在，请核对 URL 与模型 ID。",
+                          404: "网关未提供模型列表，可手动输入模型 ID。" if listing else "接口或模型不存在，请核对 URL 与模型 ID。",
+                          405: "网关不支持此操作，可手动输入模型 ID。",
                           429: "服务限流或额度不足，请检查用量。"}.get(status, "模型服务请求失败，请检查网关。"))
-        raw = response.read(MAX_RESPONSE + 1)
-        check(len(raw) <= MAX_RESPONSE, "模型响应过大，已停止。")
-        value = json.loads(raw, object_pairs_hook=pairs)["choices"][0]["message"]["content"]
+        raw = response.read(limit + 1)
+        check(len(raw) <= limit, "模型响应过大，已停止。")
+        result = json.loads(raw, object_pairs_hook=pairs)
+        if listing:
+            check(isinstance(result, dict) and isinstance(result.get("data"), list),
+                  "未收到模型列表，请手动输入模型 ID。")
+            ids = {row["id"] for row in result["data"] if isinstance(row, dict)
+                   and model_id(row.get("id")) and (not config.token or config.token not in row["id"])}
+            check(ids, "列表中没有可用模型，请手动填写模型 ID。")
+            return sorted(ids)[:2000]
+        value = result["choices"][0]["message"]["content"]
         check(isinstance(value, str) and 0 < len(value.strip()) <= 16384, "模型未返回有效的文本。")
         return value.strip()
     except ssl.SSLError:
@@ -151,6 +174,10 @@ def ask(config, messages):
         raise Notice("响应与 Chat Completions 格式不符。") from None
     finally:
         conn.close()
+
+
+def ask(config, messages):
+    return exchange(config, messages)
 
 
 def review(config, items, targets):
@@ -213,6 +240,9 @@ def handle(server, origin, data):
     check(isinstance(data, dict))
     op, keys = data.get("action"), set(data)
     sessions = server.sessions
+    if op == "models" and keys in ({"action", "sid"}, {"action", "profile"}):
+        config = profile(data["profile"], listing=True) if "profile" in keys else sessions.use(origin, data["sid"])
+        return {"models": exchange(config)}
     if op == "enable" and keys == {"action", "profile"}:
         config = profile(data["profile"])
         return {"sid": sessions.store(origin, config), "model": config.model, "endpoint": config.url}
