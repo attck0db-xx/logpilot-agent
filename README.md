@@ -1,5 +1,15 @@
 # LogPilot Agent
 
+## LogPilot Studio 1.0 · 安全日志映射与告警回归验证
+
+设备升级后，新旧规则都报出两个源地址，就能批准变更吗？用 16 条合成日志回放一次动作映射反转，找出漏报和误报的地址，再追溯到原始字段。
+
+**[项目交付报告（PDF，18 页）](LogPilot_Studio_V1.0_项目交付报告.pdf)**　·　[三分钟演示](https://github.com/attck0db-xx/logpilot-agent/blob/9b2e59266e978380c48c9f2b9b9c25b94f551238/docs/studio/DEMO.md)　·　[开发与使用手册](https://github.com/attck0db-xx/logpilot-agent/blob/9b2e59266e978380c48c9f2b9b9c25b94f551238/docs/studio/MANUAL.md)　·　[源码快照](https://github.com/attck0db-xx/logpilot-agent/tree/548304067f5895f03dcd13265a5f1e095568d6ca)　·　[结项复验](docs/reports/2026-12-26-v1.0-studio-handoff.md)
+
+**运行 Studio**　从上面的源码快照选择 **Code → Download ZIP**。解压后在含 `studio.py` 的目录运行 `python3 studio.py`，打开 [本机工作台](http://127.0.0.1:8765/)。也可运行 `python3 scripts/build_studio.py`，在 `dist/` 得到离线 HTML 和 Colab 笔记本。需要 Python 3.11+，内置演示无需模型密钥。
+
+`main` 保留早期命令行实验和 Pocket 工具包。Studio 的运行源码与手册链接指向验收时的固定提交，报告中提到的独立演示包单独留存。Pocket 的 MIT 许可仅覆盖其独立工具包。
+
 ## LogPilot Pocket 1.4.1 · Syslog 字段助手
 
 贴一条防火墙日志，在本机区分源地址和 NAT 转换地址，核对字段映射，再复制脱敏 JSON、正则、Splunk 或 Grok 提取式。可选的 AI 建议能解释字段、提供告警设计思路，映射变更由你确认。
